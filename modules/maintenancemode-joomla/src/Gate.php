@@ -45,7 +45,8 @@ final class Gate
         $bypass = (bool) $app->getIdentity()?->authorise('core.login.offline');
         $decision = Policy::decide($settings, $request, true, $bypass, $this->articleAvailable($settings->page), $this->allowList());
 
-        if ($decision->why === 'page_unavailable') {
+        // No article chosen = the owner wants Joomla's own offline screen: nothing to warn about.
+        if ($decision->why === 'page_unavailable' && $settings->page > 0) {
             Log::throttled((string) $app->get('tmp_path'), 3600, 'WARN', 'page_unavailable', ['article' => $settings->page]);
         }
 
