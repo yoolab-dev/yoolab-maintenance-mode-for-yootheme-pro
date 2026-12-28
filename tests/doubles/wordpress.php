@@ -62,7 +62,14 @@ namespace {
 
     function add_action(string $hook, mixed $callback, int $priority = 10, int $args = 1): bool
     {
+        $GLOBALS['mm_actions'][$hook][] = $callback;
+
         return true;
+    }
+
+    function do_action(string $hook, mixed ...$args): void
+    {
+        $GLOBALS['mm_done'][] = $hook;
     }
 
     function add_filter(string $hook, mixed $callback, int $priority = 10, int $args = 1): bool

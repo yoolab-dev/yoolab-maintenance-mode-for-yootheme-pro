@@ -7,6 +7,7 @@ commercial and never enters this repository or CI).
 tests/e2e/lab/setup.sh                       # WordPress :8580, Joomla 6 :8590, Joomla 5.4 / PHP 8.3 :8591
 bin/build.sh all 0.0.0-dev
 tests/e2e/wordpress.sh                       # every door, both modes, bypass, developer filter, fail open
+tests/e2e/caches.sh                          # seven real page-cache plugins, after wordpress.sh
 tests/e2e/joomla.sh                          # Joomla 6
 tests/e2e/joomla.sh joomla54 8591 joomla54   # Joomla 5.4
 docker compose -f tests/e2e/lab/docker-compose.yml down -v   # remove the lab
@@ -16,5 +17,8 @@ docker compose -f tests/e2e/lab/docker-compose.yml down -v   # remove the lab
 The scripts write the settings straight into YOOtheme's theme config. The WordPress script installs
 WooCommerce from wordpress.org for the `wc-api` checks and leaves it switched off.
 
-Gaps: fresh sites without real content, no HTTPS, no page cache, no real payment
-gateway, the Joomla developer event is unit-tested only.
+`caches.sh` installs the current free version of each cache plugin from wordpress.org, one at a time, saves the settings
+through YOOtheme's own request and removes the plugin's files again.
+
+Gaps: fresh sites without real content, no HTTPS, no LiteSpeed server, WP Rocket or FlyingPress, no CDN, no multisite, no real
+payment gateway, the Joomla developer event is unit-tested only.
