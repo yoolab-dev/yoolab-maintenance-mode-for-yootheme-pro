@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+// The few WordPress and YOOtheme names the WordPress gate touches while it decides, for unit tests: an
+// anonymous front-end visitor on a site whose page 9 is the maintenance page.
+
+namespace YOOtheme {
+    if (!class_exists(Config::class)) {
+        class Config
+        {
+            /** @param array<string, mixed> $values */
+            public function __construct(private array $values = []) {}
+
+            public function get(string $key, mixed $default = null): mixed
+            {
+                return $this->values[$key] ?? $default;
+            }
+        }
+    }
+}
+
+namespace {
+    class WP
+    {
+        /** @var array<string, mixed> */
+        public array $query_vars = [];
+        public string $request = '';
+    }
+
+    class WP_Post
+    {
+        public int $ID = 9;
+        public string $post_type = 'page';
+        public string $post_status = 'publish';
+    }
+
+    function get_post(int $id): ?WP_Post
+    {
+        return $id === 9 ? new WP_Post() : null;
+    }
+
+    function current_user_can(string $capability): bool
+    {
+        return in_array($capability, $GLOBALS['mm_capabilities'] ?? [], true);
+    }
+
+    function is_admin(): bool
+    {
+        return false;
+    }
+
+    function wp_doing_cron(): bool
+    {
+        return false;
+    }
+
+    function wp_doing_ajax(): bool
+    {
+        return false;
+    }
+
+    function add_action(string $hook, mixed $callback, int $priority = 10, int $args = 1): bool
+    {
+        return true;
+    }
+
+    function add_filter(string $hook, mixed $callback, int $priority = 10, int $args = 1): bool
+    {
+        return true;
+    }
+
+    function remove_action(string $hook, callable|string $callback, int $priority = 10): bool
+    {
+        return true;
+    }
+
+    function apply_filters(string $hook, mixed $value): mixed
+    {
+        return $value;
+    }
+
+    function wp_unslash(mixed $value): mixed
+    {
+        return is_string($value) ? stripslashes($value) : $value;
+    }
+
+    function sanitize_key(string $key): string
+    {
+        return (string) preg_replace('/[^a-z0-9_\-]/', '', strtolower($key));
+    }
+
+    function get_temp_dir(): string
+    {
+        return sys_get_temp_dir();
+    }
+}

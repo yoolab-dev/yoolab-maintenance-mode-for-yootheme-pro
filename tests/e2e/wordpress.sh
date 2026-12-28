@@ -46,7 +46,7 @@ check() {
     local name="$1" url="$2" want="$3"
     shift 3
     local out status
-    out="$(curl -s -i ${COOKIES:+-b "$COOKIES"} ${AUTH:+-u "$AUTH"} "$base$url")"
+    out="$(curl -s -g -i ${COOKIES:+-b "$COOKIES"} ${AUTH:+-u "$AUTH"} "$base$url")"
     status="$(head -1 <<<"$out" | awk '{print $2}')"
     local ok=1
     [[ "$status" == "$want" ]] || ok=0
@@ -115,7 +115,17 @@ check "REST refused" /wp-json/wp/v2/posts 503 'yoolab_maintenance' 'retry-after:
 check "REST via rest_route refused" '/?rest_route=/wp/v2/posts' 503 'yoolab_maintenance'
 check "admin-ajax refused (nopriv action)" '/wp-admin/admin-ajax.php?action=heartbeat' 503 'yoolab_maintenance'
 check "admin-ajax YOOtheme route reaches YOOtheme (its own 404)" '/wp-admin/admin-ajax.php?action=yootheme&p=no-such-route' 404 '!yoolab_maintenance'
-check "wc-api passes" '/?wc-api=test_gateway' 200 '!MM-E2E builder'
+# Nothing answers these requests, so WordPress would show the page they name.
+for query in 'robots=' 'robots=0' 'robots[]=1' 'favicon=' 'favicon[]=1' 'rest_route=' 'rest_route=0' 'yootheme=' 'yootheme=0' 'wc-api=1'; do
+    check "hidden post stays hidden with ?$query" "/hello-world/?$query" 503 'MM-E2E builder page' '!Hello world'
+done
+check "robots.txt asked on a post address: robots.txt only" '/hello-world/?robots=1' 200 'user-agent' '!Hello world'
+check "robots.txt asked with the sitemap: robots.txt only" '/?sitemap=posts&sitemap-subtype=post&robots=1' 200 'user-agent' '!hello-world'
+# The lab has no WooCommerce: a stand-in answers wc-api on the same hook and priority.
+wp eval '@mkdir(WP_CONTENT_DIR . "/mu-plugins"); file_put_contents(WP_CONTENT_DIR . "/mu-plugins/mm-e2e-wc.php", "<?php class WooCommerce {} add_action(\"parse_request\", function () { if (!empty(\$_GET[\"wc-api\"])) { status_header(200); die(\"-1\"); } }, 0);");'
+check "WooCommerce loaded: wc-api reaches it" '/?wc-api=test_gateway' 200 '^-1' '!MM-E2E builder'
+check "WooCommerce loaded: empty wc-api does not open a page" '/hello-world/?wc-api=0' 503 'MM-E2E builder page' '!Hello world'
+wp eval 'unlink(WP_CONTENT_DIR . "/mu-plugins/mm-e2e-wc.php");'
 check "robots.txt passes" /robots.txt 200 'user-agent'
 check "login passes" /wp-login.php 200 'user_login'
 COOKIES="$subscriber" check "subscriber gets the page" / 503 'MM-E2E builder page'

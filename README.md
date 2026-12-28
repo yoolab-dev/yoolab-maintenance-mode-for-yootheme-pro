@@ -76,7 +76,7 @@ and a warning is written to the PHP error log (at most once an hour).
 | CMS | Request | Why |
 |---|---|---|
 | WordPress | `admin-ajax.php?action=yootheme`, `?yootheme=…` | YOOtheme's routes: images, the Newsletter element, Bridged Forms. Each route checks its own permissions |
-| WordPress | `?wc-api=…` | WooCommerce payment notifications: blocking them would lose paid orders |
+| WordPress | `?wc-api=…`, only while WooCommerce is active | WooCommerce payment notifications: blocking them would lose paid orders |
 | Joomla | `index.php?option=com_ajax&p=…` | YOOtheme's routes (same as above) |
 
 Payment gateways that notify through the REST API instead of `wc-api` must be added by the site's

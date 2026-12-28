@@ -15,7 +15,7 @@ unless you ask otherwise.
   page. A way to read other content (a front-end address, REST, `admin-ajax.php`, `com_ajax`) without the
   bypass is in scope.
 - **Allowed on purpose:** YOOtheme's own routes (they check their own permissions; a public YOOtheme route
-  is YOOtheme's scope), WooCommerce `wc-api` notifications, and whatever a site's developer adds through
+  is YOOtheme's scope), WooCommerce `wc-api` notifications while WooCommerce is active, and whatever a site's developer adds through
   the documented filter/event. `xmlrpc.php` is not handled; its methods require credentials, except
   pingbacks.
 - **Bypass:** WordPress capability `yoolab_maintenance_bypass` or `manage_options`; Joomla `core.login.offline`.

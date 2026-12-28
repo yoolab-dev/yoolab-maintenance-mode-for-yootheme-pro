@@ -20,3 +20,11 @@ All notable changes to this project are documented here. Versions follow [Semant
 - Page caches: the served page is never cached; on WordPress, changed settings empty the cache of LiteSpeed
   Cache, WP Rocket, W3 Total Cache, WP Super Cache and FlyingPress.
 - Notices: admin bar status on WordPress; a back-end warning on both CMSs when the chosen page is missing.
+
+### Fixed
+
+- WordPress: a visitor could open any page of the closed site by adding an empty or unused parameter to its
+  address (`?robots=`, `?favicon=`, `?rest_route=`, `?yootheme=0`, `?wc-api=1`), or read the sitemap with
+  `?robots=1`. Such an address now shows the maintenance page, `robots.txt` and favicon requests get only
+  that, and `wc-api` passes only while WooCommerce is active. If you closed a site with a development build,
+  update: hidden pages may have been visible.

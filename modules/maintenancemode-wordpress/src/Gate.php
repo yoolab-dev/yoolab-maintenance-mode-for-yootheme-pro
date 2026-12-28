@@ -56,31 +56,38 @@ final class Gate
 
     public function onParseRequest(\WP $wp): void
     {
-        if (is_admin() || wp_doing_cron() || wp_doing_ajax() || isset($wp->query_vars['rest_route'])) {
+        if (is_admin() || wp_doing_cron() || wp_doing_ajax()) {
             return;
         }
 
+        // Every test below asks what WordPress, YOOtheme and WooCommerce ask themselves: is the value
+        // non-empty (`0` counts as empty)? A looser test would open the page an address with `?robots=` names.
+        // REST needs no test: core answers a non-empty `rest_route` and exits on this hook before the gate runs.
         $vars = $wp->query_vars;
-        if (isset($vars['robots']) || isset($vars['favicon'])) {
-            $channel = Channel::Asset;
-        } else {
-            $channel = Channel::Page;
-        }
+        $asset = match (true) {
+            self::given($vars, 'robots') => 'robots',
+            self::given($vars, 'favicon') => 'favicon',
+            default => null,
+        };
 
         $params = [];
         // YOOtheme answers its own front-end routes on parse_request too (usually first, and exits).
-        $route = $vars['yootheme'] ?? null;
-        if (is_string($route) && $route !== '') {
-            $params['yootheme'] = $route;
+        if (self::given($vars, 'yootheme')) {
+            $params['yootheme'] = (string) $vars['yootheme'];
         }
-        $wcApi = $vars['wc-api'] ?? ($_GET['wc-api'] ?? null);
-        if (is_string($wcApi)) {
-            $params['wc-api'] = sanitize_key(wp_unslash($wcApi));
+        // WooCommerce copies ?wc-api= into the query and answers it here at priority 0. Without WooCommerce
+        // nothing answers, and WordPress would show the page.
+        if (class_exists('WooCommerce', false) && self::given($vars, 'wc-api')) {
+            $params['wc-api'] = sanitize_key((string) $vars['wc-api']);
         }
 
         $preview = isset($_GET[Request::PREVIEW]);
         $home = $wp->request === '' && $vars === [];
-        $decision = $this->decide(new Request($channel, $params, $home, $preview));
+        $decision = $this->decide(new Request($asset === null ? Channel::Page : Channel::Asset, $params, $home, $preview));
+        if ($asset !== null && $decision->why === Channel::Asset->value) {
+            // Only the asset: WordPress also answers a sitemap asked for in the same request, before robots.txt.
+            $wp->query_vars = [$asset => $vars[$asset]];
+        }
         if ($decision->outcome !== Outcome::ServePage) {
             return;
         }
@@ -127,6 +134,16 @@ final class Gate
         if ($decision->noindex) {
             add_filter('wp_robots', 'wp_robots_no_robots');
         }
+    }
+
+    /**
+     * A usable value: core drops anything that is not scalar from the query, so a list never counts.
+     *
+     * @param array<string, mixed> $vars
+     */
+    private static function given(array $vars, string $name): bool
+    {
+        return is_scalar($vars[$name] ?? null) && !empty($vars[$name]);
     }
 
     /**
