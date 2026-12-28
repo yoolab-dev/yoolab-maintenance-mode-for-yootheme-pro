@@ -93,6 +93,7 @@ namespace Joomla\CMS\Input {
     {
         public function getCmd(string $name, mixed $default = null): mixed {}
         public function getString(string $name, mixed $default = null): mixed {}
+        public function getRaw(string $name, mixed $default = null): mixed {}
         public function set(string $name, mixed $value): void {}
     }
 }

@@ -136,6 +136,9 @@ check "tmpl=component: replaced" "/index.php?option=com_content&view=article&id=
 check "search: replaced" "/index.php?option=com_finder&view=search&q=other" 503 'MM-E2E builder article'
 check "com_ajax (other plugin) refused" "/index.php?option=com_ajax&plugin=foo&group=system&format=json" 503 'yoolab_maintenance' 'retry-after: 1800'
 check "com_ajax YOOtheme route reaches YOOtheme (its own 404)" "/index.php?option=com_ajax&p=no-such-route" 404 '!yoolab_maintenance'
+check "com_ajax with a p YOOtheme does not take: module refused" "/index.php?option=com_ajax&p=!&module=articles_latest&format=raw" 503 'yoolab_maintenance'
+check "com_ajax YOOtheme route next to a module: refused" "/index.php?option=com_ajax&p=no-such-route&module=articles_latest&format=raw" 503 'yoolab_maintenance'
+check "com_ajax YOOtheme route next to a plugin: refused" "/index.php?option=com_ajax&p=no-such-route&plugin=foo&group=system&format=json" 503 'yoolab_maintenance'
 check "login form keeps Joomla's offline screen" "/index.php/component/users/login" 503 '!MM-E2E builder' 'name="username"'
 admin="$(login admin yootheme-local-123)"
 COOKIES="$admin" check "administrator (core.login.offline) sees the real site" "/index.php?option=com_content&view=article&id=$other" 200 'MM-E2E other article'

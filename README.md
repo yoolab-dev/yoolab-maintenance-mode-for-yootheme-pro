@@ -77,7 +77,7 @@ and a warning is written to the PHP error log (at most once an hour).
 |---|---|---|
 | WordPress | `admin-ajax.php?action=yootheme`, `?yootheme=…` | YOOtheme's routes: images, the Newsletter element, Bridged Forms. Each route checks its own permissions |
 | WordPress | `?wc-api=…`, only while WooCommerce is active | WooCommerce payment notifications: blocking them would lose paid orders |
-| Joomla | `index.php?option=com_ajax&p=…` | YOOtheme's routes (same as above) |
+| Joomla | `index.php?option=com_ajax&p=…`, without `module`, `plugin` or `template` | YOOtheme's routes (same as above) |
 
 Payment gateways that notify through the REST API instead of `wc-api` must be added by the site's
 developer.
@@ -85,7 +85,9 @@ developer.
 ### Adding requests (developers)
 
 A rule matches when the request came through `channel` (`page` or `api`) and its `param` is present and
-non-empty; `equals` or `prefix` narrow it. Invalid rules are dropped and logged, never widened.
+non-empty; `equals` or `prefix` narrow it. Invalid rules are dropped and logged, never widened. On Joomla,
+`com_ajax` runs one handler per request (`module` first, then `plugin`, then `template`), and only that one is
+compared with the rules.
 
 WordPress:
 
