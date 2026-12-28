@@ -46,7 +46,7 @@ check() {
     local name="$1" url="$2" want="$3"
     shift 3
     local out status
-    out="$(curl -s -i ${COOKIES:+-b "$COOKIES"} ${AUTH:+-u "$AUTH"} "$base$url")"
+    out="$(curl -s -g -i ${COOKIES:+-b "$COOKIES"} ${AUTH:+-u "$AUTH"} "$base$url")"
     status="$(head -1 <<<"$out" | awk '{print $2}')"
     local ok=1
     [[ "$status" == "$want" ]] || ok=0
@@ -93,6 +93,14 @@ print(data["sections"]["settings"]["fields"]["settings"]["items"].get("yoolab-ma
 ')"
 if [[ "$panel" == "Maintenance Mode 6 True" ]]; then pass=$((pass + 1)); echo "PASS panel listed under Settings, 6 fields, page in the picker"; else fail=$((fail + 1)); echo "FAIL panel ($panel)"; fi
 
+# A widget in every position around the page; the plain page is the one YOOtheme prints the sidebar on.
+plain="$(wp post list --post_type=page --title='MM-E2E plain' --post_status=private --field=ID --format=ids)"
+[[ -n "$plain" ]] || plain="$(wp post create --post_type=page --post_status=private --post_title='MM-E2E plain' --post_content='<p>MM-E2E plain page</p>' --porcelain)"
+for position in top bottom sidebar; do
+    wp widget reset "$position" >/dev/null
+    wp widget add text "$position" --title="MM-E2E" --text="MM-E2E widget $position" >/dev/null
+done
+
 echo "== off"
 set_config "{\"enabled\":false,\"page\":$page}"
 check "home open" / 200 '!MM-E2E builder' 'MM-E2E footer' 'tm-toolbar'
@@ -115,7 +123,20 @@ check "REST refused" /wp-json/wp/v2/posts 503 'yoolab_maintenance' 'retry-after:
 check "REST via rest_route refused" '/?rest_route=/wp/v2/posts' 503 'yoolab_maintenance'
 check "admin-ajax refused (nopriv action)" '/wp-admin/admin-ajax.php?action=heartbeat' 503 'yoolab_maintenance'
 check "admin-ajax YOOtheme route reaches YOOtheme (its own 404)" '/wp-admin/admin-ajax.php?action=yootheme&p=no-such-route' 404 '!yoolab_maintenance'
-check "wc-api passes" '/?wc-api=test_gateway' 200 '!MM-E2E builder'
+# Nothing answers these requests, so WordPress would show the page they name.
+for query in 'robots=' 'robots=0' 'robots[]=1' 'favicon=' 'favicon[]=1' 'rest_route=' 'rest_route=0' 'yootheme=' 'yootheme=0' 'wc-api=1'; do
+    check "hidden post stays hidden with ?$query" "/hello-world/?$query" 503 'MM-E2E builder page' '!Hello world'
+done
+check "robots.txt asked on a post address: robots.txt only" '/hello-world?robots=1' 200 'user-agent' '!Hello world'
+check "robots.txt asked with the sitemap: robots.txt only" '/?sitemap=posts&sitemap-subtype=post&robots=1' 200 'user-agent' '!hello-world'
+# The real plugin: YOOtheme's own WooCommerce support fails with a stand-in. Together they exceed WP-CLI's
+# 128 MB, so it is switched off without loading either.
+wp plugin is-installed woocommerce || wp plugin install woocommerce >/dev/null
+wp plugin activate woocommerce >/dev/null
+check "WooCommerce: wc-api reaches it (its own answer to an unknown gateway)" '/?wc-api=test_gateway' 400 '^-1' '!MM-E2E builder'
+check "WooCommerce: empty wc-api does not open a page" '/hello-world/?wc-api=0' 503 'MM-E2E builder page' '!Hello world'
+check "WooCommerce: REST and shop stay closed" '/?post_type=product' 503 'MM-E2E builder page'
+wp plugin deactivate woocommerce --skip-plugins --skip-themes >/dev/null
 check "robots.txt passes" /robots.txt 200 'user-agent'
 check "login passes" /wp-login.php 200 'user_login'
 COOKIES="$subscriber" check "subscriber gets the page" / 503 'MM-E2E builder page'
@@ -124,6 +145,11 @@ COOKIES="$admin" check "administrator sees the real site" / 200 '!MM-E2E builder
 AUTH="$app" check "administrator REST passes" /wp-json/wp/v2/posts 200
 AUTH="$sub_app" check "subscriber REST refused" /wp-json/wp/v2/posts 503 'yoolab_maintenance'
 
+check "widgets around the page hidden by default" / 503 'MM-E2E builder page' '!MM-E2E widget'
+set_config "{\"enabled\":true,\"mode\":\"maintenance\",\"page\":$plain}"
+check "plain page: widgets hidden, no sidebar column" / 503 'MM-E2E plain page' '!MM-E2E widget' '!tm-sidebar'
+set_config "{\"enabled\":true,\"mode\":\"maintenance\",\"page\":$plain,\"show_chrome\":true}"
+check "plain page: widgets kept when the owner asks" / 503 'MM-E2E widget top' 'MM-E2E widget bottom' 'MM-E2E widget sidebar'
 set_config "{\"enabled\":true,\"mode\":\"maintenance\",\"page\":$page,\"show_chrome\":true}"
 check "header and footer kept when the owner asks" / 503 'MM-E2E builder page' 'tm-toolbar' 'MM-E2E footer'
 
@@ -164,6 +190,7 @@ if [[ "$same" != *rocket-purged* ]]; then pass=$((pass + 1)); echo "PASS unchang
 
 wp user application-password delete admin --all >/dev/null || true
 wp user application-password delete sub1 --all >/dev/null || true
+for position in top bottom sidebar; do wp widget reset "$position" >/dev/null; done
 set_config null
 set_config null footer.content
 echo "e2e wordpress: $pass passed, $fail failed"

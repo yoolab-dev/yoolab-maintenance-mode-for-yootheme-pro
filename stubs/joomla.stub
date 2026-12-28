@@ -93,6 +93,7 @@ namespace Joomla\CMS\Input {
     {
         public function getCmd(string $name, mixed $default = null): mixed {}
         public function getString(string $name, mixed $default = null): mixed {}
+        public function getRaw(string $name, mixed $default = null): mixed {}
         public function set(string $name, mixed $value): void {}
     }
 }
@@ -148,6 +149,16 @@ namespace Joomla\CMS\Plugin {
     }
 }
 
+namespace Joomla\CMS\Event\Module {
+    class AfterCleanModuleListEvent extends \Joomla\Event\Event
+    {
+        /** @return array<object> */
+        public function getModules(): array {}
+        /** @param array<object> $value */
+        public function updateModules(array $value): static {}
+    }
+}
+
 namespace Joomla\CMS\Event\PageCache {
     class SetCachingEvent extends \Joomla\Event\Event
     {
@@ -178,6 +189,7 @@ namespace Joomla\Event {
         public const HIGH = 75;
         public const NORMAL = 0;
         public const LOW = -75;
+        public const MIN = -100;
     }
 
     interface EventInterface

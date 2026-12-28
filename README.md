@@ -32,7 +32,7 @@ Everything is set in the YOOtheme customizer: **Settings → Maintenance Mode**.
 | Page / Article | What visitors see. Design it with the YOOtheme builder; on WordPress it may stay private, since it is shown only through this mode |
 | Expected return | Maintenance only: sent as `Retry-After` (15 minutes to 1 week) |
 | Search engines | Coming soon only: let search engines index the home address |
-| Show the header and footer | Off by default, so visitors do not follow menu links into the closed site |
+| Show the header and footer | Off by default, together with the `top`, `bottom` and `sidebar` positions, so visitors see no menu, title or link of the closed site |
 
 **Preview:** people with the bypass permission open `/?yoolab_maintenance_preview=1` (link in the panel
 and, on WordPress, in the admin bar) to see the page as visitors will, with the mode on or off.
@@ -76,8 +76,8 @@ and a warning is written to the PHP error log (at most once an hour).
 | CMS | Request | Why |
 |---|---|---|
 | WordPress | `admin-ajax.php?action=yootheme`, `?yootheme=…` | YOOtheme's routes: images, the Newsletter element, Bridged Forms. Each route checks its own permissions |
-| WordPress | `?wc-api=…` | WooCommerce payment notifications: blocking them would lose paid orders |
-| Joomla | `index.php?option=com_ajax&p=…` | YOOtheme's routes (same as above) |
+| WordPress | `?wc-api=…`, only while WooCommerce is active | WooCommerce payment notifications: blocking them would lose paid orders |
+| Joomla | `index.php?option=com_ajax&p=…`, without `module`, `plugin` or `template` | YOOtheme's routes (same as above) |
 
 Payment gateways that notify through the REST API instead of `wc-api` must be added by the site's
 developer.
@@ -85,7 +85,9 @@ developer.
 ### Adding requests (developers)
 
 A rule matches when the request came through `channel` (`page` or `api`) and its `param` is present and
-non-empty; `equals` or `prefix` narrow it. Invalid rules are dropped and logged, never widened.
+non-empty; `equals` or `prefix` narrow it. Invalid rules are dropped and logged, never widened. On Joomla,
+`com_ajax` runs one handler per request (`module` first, then `plugin`, then `template`), and only that one is
+compared with the rules.
 
 WordPress:
 

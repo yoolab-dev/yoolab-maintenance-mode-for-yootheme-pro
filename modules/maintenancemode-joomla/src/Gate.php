@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaintenanceMode\Joomla;
 
 use Joomla\CMS\Application\SiteApplication;
+use Joomla\CMS\Event\Module\AfterCleanModuleListEvent;
 use Joomla\Database\DatabaseInterface;
 use Joomla\Event\DispatcherInterface;
 use Joomla\Event\Event;
@@ -84,13 +85,25 @@ final class Gate
             return new Request(Channel::Login);
         }
         if ($option === 'com_ajax') {
-            $params = array_filter([
-                'option' => $option,
-                'p' => (string) $input->getString('p', ''),
-                'plugin' => (string) $input->getCmd('plugin', ''),
-                'module' => (string) $input->getCmd('module', ''),
-                'group' => (string) $input->getCmd('group', ''),
-            ], static fn(string $value): bool => $value !== '');
+            $params = ['option' => $option];
+            // com_ajax runs one handler: the first of these that is set.
+            foreach (['module', 'plugin', 'template'] as $handler) {
+                $name = $input->getCmd($handler, '');
+                if (!empty($name)) {
+                    $params[$handler] = is_string($name) ? $name : '';
+                    if ($handler === 'plugin') {
+                        $params['group'] = (string) $input->getCmd('group', '');
+                    }
+
+                    return new Request(Channel::Api, $params);
+                }
+            }
+            // YOOtheme takes the request when `p` survives the cmd filter, then routes the raw value. Next to a
+            // handler above it does not count: com_ajax would run that handler all the same.
+            $route = $input->getRaw('p', '');
+            if (is_string($route) && !empty($input->getCmd('p', ''))) {
+                $params['p'] = $route;
+            }
 
             return new Request(Channel::Api, $params);
         }
@@ -173,6 +186,21 @@ final class Gate
         }
         app(View::class)->addLoader(static fn(): string => '', '~theme/templates/header');
         app(Config::class)->set('~theme.footer.content', null);
+    }
+
+    /**
+     * `onAfterCleanModuleList`: modules around the article (latest articles, for example) would show titles and links of
+     * the closed site.
+     */
+    public function hideModules(AfterCleanModuleListEvent $event): void
+    {
+        if ($this->serving === null || $this->serving->showChrome) {
+            return;
+        }
+        $event->updateModules(array_values(array_filter(
+            $event->getModules(),
+            static fn(object $module): bool => !in_array($module->position ?? '', Settings::CHROME_POSITIONS, true),
+        )));
     }
 
     /** For the administrator: the chosen article exists but visitors cannot get it. */

@@ -101,6 +101,13 @@ echo "site: $(cli --version | tr -d '\n'), plugin enabled: $(sql "SELECT enabled
 
 page="$(article 'MM E2E Soon' '<!-- {"type":"layout","children":[{"type":"section","children":[{"type":"row","children":[{"type":"column","children":[{"type":"headline","props":{"content":"MM-E2E builder article"}}]}]}]}]} -->')"
 other="$(article 'MM E2E Other' '<p>MM-E2E other article</p>')"
+# A module in every position around the article, on every page.
+sql "DELETE m, x FROM $(t modules) m LEFT JOIN $(t modules_menu) x ON x.moduleid = m.id WHERE m.title LIKE 'MM-E2E module%'"
+for position in top bottom sidebar; do
+    sql "INSERT INTO $(t modules) (title, note, content, ordering, position, published, module, access, showtitle, params, client_id, language)
+         VALUES ('MM-E2E module $position', '', '<p>secret</p>', 1, '$position', 1, 'mod_custom', 1, 1, '{}', 0, '*');
+         INSERT INTO $(t modules_menu) (moduleid, menuid) VALUES (LAST_INSERT_ID(), 0)"
+done
 admin="$(login admin yootheme-local-123)"
 backend="$(admin_login admin yootheme-local-123)"
 style="$(sql "SELECT id FROM $(t template_styles) WHERE template = 'yootheme' AND client_id = 0 AND home = '1' LIMIT 1")"
@@ -136,10 +143,18 @@ check "tmpl=component: replaced" "/index.php?option=com_content&view=article&id=
 check "search: replaced" "/index.php?option=com_finder&view=search&q=other" 503 'MM-E2E builder article'
 check "com_ajax (other plugin) refused" "/index.php?option=com_ajax&plugin=foo&group=system&format=json" 503 'yoolab_maintenance' 'retry-after: 1800'
 check "com_ajax YOOtheme route reaches YOOtheme (its own 404)" "/index.php?option=com_ajax&p=no-such-route" 404 '!yoolab_maintenance'
+check "com_ajax with a p YOOtheme does not take: module refused" "/index.php?option=com_ajax&p=!&module=articles_latest&format=raw" 503 'yoolab_maintenance'
+check "com_ajax YOOtheme route next to a module: refused" "/index.php?option=com_ajax&p=no-such-route&module=articles_latest&format=raw" 503 'yoolab_maintenance'
+check "com_ajax YOOtheme route next to a plugin: refused" "/index.php?option=com_ajax&p=no-such-route&plugin=foo&group=system&format=json" 503 'yoolab_maintenance'
 check "login form keeps Joomla's offline screen" "/index.php/component/users/login" 503 '!MM-E2E builder' 'name="username"'
 admin="$(login admin yootheme-local-123)"
 COOKIES="$admin" check "administrator (core.login.offline) sees the real site" "/index.php?option=com_content&view=article&id=$other" 200 'MM-E2E other article'
 
+check "modules around the article hidden by default" /index.php 503 'MM-E2E builder article' '!MM-E2E module'
+set_config "{\"mode\":\"maintenance\",\"page\":$other}"
+check "plain article: modules hidden, no sidebar column" /index.php 503 'MM-E2E other article' '!MM-E2E module' '!tm-sidebar'
+set_config "{\"mode\":\"maintenance\",\"page\":$other,\"show_chrome\":true}"
+check "plain article: modules kept when the owner asks" /index.php 503 'MM-E2E module top' 'MM-E2E module bottom' 'MM-E2E module sidebar'
 set_config "{\"mode\":\"maintenance\",\"page\":$page,\"show_chrome\":true}"
 check "header and footer kept when the owner asks" /index.php 503 'MM-E2E builder article' 'MM-E2E footer'
 
@@ -176,6 +191,7 @@ COOKIES="$backend" check "unpublished article: administrators are warned" "/admi
 sql "UPDATE $(t content) SET state = 1 WHERE id = $page"
 
 offline off
+sql "DELETE m, x FROM $(t modules) m LEFT JOIN $(t modules_menu) x ON x.moduleid = m.id WHERE m.title LIKE 'MM-E2E module%'"
 set_config null
 set_config null footer.content
 check "back online" /index.php 200 '!MM-E2E builder'

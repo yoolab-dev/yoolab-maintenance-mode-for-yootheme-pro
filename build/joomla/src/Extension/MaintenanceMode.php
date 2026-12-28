@@ -10,6 +10,7 @@ use Joomla\CMS\Application\SiteApplication;
 use Joomla\CMS\Plugin\CMSPlugin;
 use Joomla\Database\DatabaseAwareInterface;
 use Joomla\Database\DatabaseAwareTrait;
+use Joomla\CMS\Event\Module\AfterCleanModuleListEvent;
 use Joomla\CMS\Event\PageCache\SetCachingEvent;
 use Joomla\Event\Priority;
 use Joomla\Event\SubscriberInterface;
@@ -34,6 +35,8 @@ final class MaintenanceMode extends CMSPlugin implements SubscriberInterface, Da
             'onPageCacheSetCaching' => 'onPageCacheSetCaching',
             // YOOtheme builds ~theme here at priority 50 (higher runs first): hide header/footer after it.
             'onAfterInitialiseDocument' => ['onAfterInitialiseDocument', Priority::LOW],
+            // After other plugins have added their modules.
+            'onAfterCleanModuleList' => ['onAfterCleanModuleList', Priority::MIN],
         ];
     }
 
@@ -83,5 +86,10 @@ final class MaintenanceMode extends CMSPlugin implements SubscriberInterface, Da
     public function onAfterInitialiseDocument(): void
     {
         $this->gate?->hideChrome();
+    }
+
+    public function onAfterCleanModuleList(AfterCleanModuleListEvent $event): void
+    {
+        $this->gate?->hideModules($event);
     }
 }

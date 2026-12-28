@@ -94,7 +94,7 @@ final class CustomizerPanel
             'label' => 'Layout',
             'type' => 'checkbox',
             'text' => 'Show the header and footer',
-            'description' => 'Hidden by default, so visitors do not follow menu links into the closed site.',
+            'description' => 'Hidden by default, together with the top, bottom and sidebar positions, so visitors see no menu, title or link of the closed site.',
         ];
 
         return $fields;
