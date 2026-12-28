@@ -1,5 +1,5 @@
 # Static checks, unit tests and package build. The browser e2e suite needs YOOtheme Pro (commercial)
-# in a WordPress/Joomla sandbox, so it runs locally only (tests/e2e/run.sh, see the README).
+# in a WordPress/Joomla sandbox, so it runs locally only (tests/e2e/wordpress.sh and joomla.sh, see tests/e2e/README.md).
 name: ci
 
 on:
