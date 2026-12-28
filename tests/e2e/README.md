@@ -13,8 +13,8 @@ docker compose -f tests/e2e/lab/docker-compose.yml down -v   # remove the lab
 ```
 
 `setup.sh` needs `../yootheme/yootheme_{wp,j}_<version>.zip` next to the repository (default 5.0.60).
-The scripts write the settings straight into YOOtheme's theme config, since the customizer panel does not
-exist yet.
+The scripts write the settings straight into YOOtheme's theme config. The WordPress script installs
+WooCommerce from wordpress.org for the `wc-api` checks and leaves it switched off.
 
-Gaps: fresh sites without real content, no HTTPS, no page cache, no WooCommerce (the `wc-api` check only
-proves the request is not replaced), the Joomla developer event is unit-tested only.
+Gaps: fresh sites without real content, no HTTPS, no page cache, no real payment
+gateway, the Joomla developer event is unit-tested only.

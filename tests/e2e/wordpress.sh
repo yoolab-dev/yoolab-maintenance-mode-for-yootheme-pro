@@ -98,7 +98,7 @@ plain="$(wp post list --post_type=page --title='MM-E2E plain' --post_status=priv
 [[ -n "$plain" ]] || plain="$(wp post create --post_type=page --post_status=private --post_title='MM-E2E plain' --post_content='<p>MM-E2E plain page</p>' --porcelain)"
 for position in top bottom sidebar; do
     wp widget reset "$position" >/dev/null
-    wp widget add text "$position" --title="MM-E2E widget $position" --text="secret" >/dev/null
+    wp widget add text "$position" --title="MM-E2E" --text="MM-E2E widget $position" >/dev/null
 done
 
 echo "== off"
@@ -127,13 +127,16 @@ check "admin-ajax YOOtheme route reaches YOOtheme (its own 404)" '/wp-admin/admi
 for query in 'robots=' 'robots=0' 'robots[]=1' 'favicon=' 'favicon[]=1' 'rest_route=' 'rest_route=0' 'yootheme=' 'yootheme=0' 'wc-api=1'; do
     check "hidden post stays hidden with ?$query" "/hello-world/?$query" 503 'MM-E2E builder page' '!Hello world'
 done
-check "robots.txt asked on a post address: robots.txt only" '/hello-world/?robots=1' 200 'user-agent' '!Hello world'
+check "robots.txt asked on a post address: robots.txt only" '/hello-world?robots=1' 200 'user-agent' '!Hello world'
 check "robots.txt asked with the sitemap: robots.txt only" '/?sitemap=posts&sitemap-subtype=post&robots=1' 200 'user-agent' '!hello-world'
-# The lab has no WooCommerce: a stand-in answers wc-api on the same hook and priority.
-wp eval '@mkdir(WP_CONTENT_DIR . "/mu-plugins"); file_put_contents(WP_CONTENT_DIR . "/mu-plugins/mm-e2e-wc.php", "<?php class WooCommerce {} add_action(\"parse_request\", function () { if (!empty(\$_GET[\"wc-api\"])) { status_header(200); die(\"-1\"); } }, 0);");'
-check "WooCommerce loaded: wc-api reaches it" '/?wc-api=test_gateway' 200 '^-1' '!MM-E2E builder'
-check "WooCommerce loaded: empty wc-api does not open a page" '/hello-world/?wc-api=0' 503 'MM-E2E builder page' '!Hello world'
-wp eval 'unlink(WP_CONTENT_DIR . "/mu-plugins/mm-e2e-wc.php");'
+# The real plugin: YOOtheme's own WooCommerce support fails with a stand-in. Together they exceed WP-CLI's
+# 128 MB, so it is switched off without loading either.
+wp plugin is-installed woocommerce || wp plugin install woocommerce >/dev/null
+wp plugin activate woocommerce >/dev/null
+check "WooCommerce: wc-api reaches it (its own answer to an unknown gateway)" '/?wc-api=test_gateway' 400 '^-1' '!MM-E2E builder'
+check "WooCommerce: empty wc-api does not open a page" '/hello-world/?wc-api=0' 503 'MM-E2E builder page' '!Hello world'
+check "WooCommerce: REST and shop stay closed" '/?post_type=product' 503 'MM-E2E builder page'
+wp plugin deactivate woocommerce --skip-plugins --skip-themes >/dev/null
 check "robots.txt passes" /robots.txt 200 'user-agent'
 check "login passes" /wp-login.php 200 'user_login'
 COOKIES="$subscriber" check "subscriber gets the page" / 503 'MM-E2E builder page'
