@@ -47,6 +47,7 @@ final class Gate
         add_filter('rest_pre_dispatch', [$this, 'onRestPreDispatch'], 10, 3);
         add_action('admin_notices', [$this, 'onAdminNotices']);
         add_action('admin_bar_menu', [$this, 'onAdminBarMenu'], 100);
+        add_action('transition_post_status', [$this, 'onPostStatus'], 10, 3);
     }
 
     public function settings(): Settings
@@ -185,6 +186,15 @@ final class Gate
             header($name . ': ' . $value);
         }
         wp_send_json(['code' => 'yoolab_maintenance', 'message' => __('The site is closed for now.', 'yoolab-maintenance-mode-for-yootheme-pro')], $decision->status);
+    }
+
+    /** The site is open while the chosen page is missing: bringing the page back closes it without a save. */
+    public function onPostStatus(string $new, string $old, \WP_Post $post): void
+    {
+        $settings = $this->settings();
+        if ($new !== $old && $settings->enabled && $post->ID === $settings->page) {
+            PageCaches::purgeLater();
+        }
     }
 
     /** A warning for administrators while the site would stay open because the page is gone. */

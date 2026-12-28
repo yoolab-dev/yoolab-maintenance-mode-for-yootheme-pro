@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use MaintenanceMode\Settings;
 use MaintenanceMode\Wordpress\Gate;
+use MaintenanceMode\Wordpress\PageCaches;
 use YOOtheme\Config;
 
 require_once __DIR__ . '/../doubles/wordpress.php';
@@ -28,7 +29,7 @@ function gateWp(array $vars, bool $enabled = true): array
 
 afterEach(function () {
     $_GET = [];
-    unset($GLOBALS['mm_capabilities']);
+    unset($GLOBALS['mm_capabilities'], $GLOBALS['mm_actions'], $GLOBALS['mm_priorities'], $GLOBALS['mm_done']);
 });
 
 it('closes a page whose address carries a parameter nothing answers', function (array $extra) {
@@ -87,4 +88,32 @@ it('lets a WooCommerce notification through once WooCommerce is loaded', functio
     expect(gateWp(['wc-api' => 'wc_gateway']))->toBe(['wc-api' => 'wc_gateway'])
         ->and(gateWp(['name' => 'secret-launch', 'wc-api' => '0']))->toBe(['page_id' => 9])
         ->and(gateWp(['name' => 'secret-launch', 'wc-api' => '']))->toBe(['page_id' => 9]);
+});
+
+it('empties the page caches when the chosen page comes back or goes', function (string $new, string $old, int $id, bool $enabled, bool $purges) {
+    $post = new WP_Post();
+    $post->ID = $id;
+    (new Gate(new Config(['~theme.' . Settings::KEY => ['enabled' => $enabled, 'page' => 9]])))->onPostStatus($new, $old, $post);
+
+    expect($GLOBALS['mm_actions']['shutdown'] ?? [])->toBe($purges ? [[PageCaches::class, 'purge']] : []);
+})->with([
+    'restored' => ['private', 'trash', 9, true, true],
+    'edited, same status' => ['private', 'private', 9, true, false],
+    'another page' => ['publish', 'draft', 8, true, false],
+    'site open' => ['publish', 'draft', 9, false, false],
+]);
+
+it('calls only the cache plugins that are active', function () {
+    PageCaches::purge();
+    expect($GLOBALS['mm_done'] ?? [])->toBe([]);
+
+    define('BREEZE_VERSION', '2.6.9');
+    PageCaches::purge();
+    expect($GLOBALS['mm_done'])->toBe(['breeze_clear_all_cache']);
+});
+
+it('empties the page caches before LiteSpeed Cache sends its headers at shutdown', function () {
+    PageCaches::purgeLater();
+
+    expect(max($GLOBALS['mm_priorities']['shutdown']))->toBeLessThan(0);
 });

@@ -14,17 +14,26 @@
 
 defined('ABSPATH') || exit();
 
+use MaintenanceMode\Settings;
 use MaintenanceMode\Wordpress\Capability;
 use MaintenanceMode\Wordpress\Gate;
+use MaintenanceMode\Wordpress\PageCaches;
+use MaintenanceMode\Wordpress\WordpressPlatform;
 use YOOtheme\Application;
 use YOOtheme\Config;
 
 use function YOOtheme\app;
 
-// Activation may run without YOOtheme Pro active: load the one class it needs without the autoloader.
-require_once __DIR__ . '/modules/maintenancemode-wordpress/src/Capability.php';
+// Activation may run without YOOtheme Pro active, so nothing here needs it.
+register_activation_hook(__FILE__, function () {
+    require_once __DIR__ . '/vendor/autoload.php';
 
-register_activation_hook(__FILE__, [Capability::class, 'grant']);
+    Capability::grant();
+    // Settings outlive a deactivation: with the mode on, activating closes the site.
+    if (Settings::fromArray((new WordpressPlatform())->storedSettings())->enabled) {
+        PageCaches::purgeLater();
+    }
+});
 
 // Based on the YOOtheme Starter Plugin entry file (MIT, see NOTICE).
 add_action('after_setup_theme', function () {
@@ -42,7 +51,7 @@ add_action('after_setup_theme', function () {
         return;
     }
 
-    require __DIR__ . '/vendor/autoload.php';
+    require_once __DIR__ . '/vendor/autoload.php';
 
     Application::getInstance()->load(__DIR__ . '/modules/*/bootstrap.php');
 

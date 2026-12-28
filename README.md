@@ -3,7 +3,7 @@
 Shows visitors a maintenance or coming-soon page designed in the YOOtheme Pro builder, on WordPress and
 Joomla, while people with permission keep seeing the real site. Open source (MIT).
 
-**Status:** in development, not released yet.
+**Status:** first release, 0.1.0. Tested with YOOtheme Pro 5.0.60 on WordPress 7.2, Joomla 6.2.2 and Joomla 5.4.12.
 
 YOOtheme and YOOtheme Pro are trademarks of YOOtheme GmbH. This project is not affiliated with them;
 it only uses YOOtheme Pro's public extension points and ships no YOOtheme code.
@@ -40,11 +40,22 @@ and, on WordPress, in the admin bar) to see the page as visitors will, with the 
 **While the mode is on**, WordPress shows "Maintenance mode on" / "Coming soon mode on" in the admin bar.
 Both CMSs warn administrators in the back end when the chosen page is missing or unpublished.
 
-**Page caches:** the served page is never stored in a page cache (`DONOTCACHEPAGE` and no-cache headers on
-WordPress; Joomla's page cache is told to skip it). On WordPress, saving changed settings also empties the
-cache of LiteSpeed Cache, WP Rocket, W3 Total Cache, WP Super Cache and FlyingPress, so pages cached before
-the site closed stop being served. A CDN that caches HTML (for example Cloudflare with a "cache
-everything" rule) must be purged by hand.
+### Page caches
+
+A page cache answers visitors before WordPress starts, so a page it stored while the site was open could still be read after
+the site closes. The plugin therefore never lets the maintenance page be stored, and empties the cache whenever the site
+closes or opens: when changed settings are saved, when the plugin is activated with the mode on, and when the chosen page is
+restored.
+
+| Cache | |
+|---|---|
+| WP Super Cache, W3 Total Cache, WP Fastest Cache, Cache Enabler, WP-Optimize, Breeze, Hummingbird, LiteSpeed Cache (on OpenLiteSpeed) | emptied automatically, tested with the real plugins |
+| WP Rocket, FlyingPress | emptied automatically through the call each plugin publishes, not tested with the real plugin |
+| Joomla's page cache | never answers while the site is closed |
+| Any other cache plugin, your host's cache, a CDN that stores HTML (for example Cloudflare with a "cache everything" rule) | **empty it yourself** after closing the site |
+
+W3 Total Cache may still show a page it stored less than 30 seconds before. After closing the site, open it in a private
+browser window to check.
 
 ## Two modes
 

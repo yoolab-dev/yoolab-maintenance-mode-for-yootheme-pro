@@ -9,7 +9,7 @@ namespace MaintenanceMode\Wordpress;
  * activation. Owners can give it to other roles with any role editor. `manage_options` always passes
  * too, so a site whose roles were changed cannot lock its own administrators out of the front end.
  *
- * Loaded by the entry file without the autoloader (activation may run without YOOtheme).
+ * uninstall.php loads this file alone, without the autoloader.
  */
 final class Capability
 {
