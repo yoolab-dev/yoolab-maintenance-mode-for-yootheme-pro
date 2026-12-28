@@ -26,7 +26,19 @@ final readonly class Settings
         public int $retryAfter = self::RETRY_DEFAULT,
         /** Coming-soon mode only: let search engines index the home address. */
         public bool $indexComingSoon = false,
+        /** Keep YOOtheme's header, toolbar and footer on the page (hidden by default). */
+        public bool $showChrome = false,
     ) {}
+
+    /**
+     * The values the customizer shows when nothing is stored (see Listener\ThemeDefaults); they validate to `new self()`.
+     *
+     * @return array<string, bool|string>
+     */
+    public static function defaults(): array
+    {
+        return ['enabled' => false, 'mode' => Mode::Maintenance->value, 'page' => '', 'retry_after' => (string) self::RETRY_DEFAULT, 'index' => false, 'show_chrome' => false];
+    }
 
     public static function fromArray(mixed $raw): self
     {
@@ -44,6 +56,7 @@ final readonly class Settings
             page: $page === false ? 0 : $page,
             retryAfter: $retry,
             indexComingSoon: self::bool($raw['index'] ?? false),
+            showChrome: self::bool($raw['show_chrome'] ?? false),
         );
     }
 

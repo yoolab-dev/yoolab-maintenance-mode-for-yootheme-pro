@@ -16,6 +16,11 @@ use MaintenanceMode\Outcome;
 use MaintenanceMode\Policy;
 use MaintenanceMode\Request;
 use MaintenanceMode\Settings;
+use YOOtheme\Application;
+use YOOtheme\Config;
+use YOOtheme\View;
+
+use function YOOtheme\app;
 
 /**
  * Applies the decision on Joomla, on `onAfterRoute`. Joomla's own "Site Offline" switch stays in charge:
@@ -33,31 +38,43 @@ final class Gate
         private DispatcherInterface $dispatcher,
     ) {}
 
+    /** Set once this request gets the chosen article: hide the header and footer, keep it out of the page cache. */
+    private ?Settings $serving = null;
+
+    /** @return Settings|null the settings when this request is served the chosen article */
+    public function serving(): ?Settings
+    {
+        return $this->serving;
+    }
+
     public function handle(): void
     {
         $app = $this->app;
-        if (!$app->get('offline')) {
+        $active = (bool) $app->get('offline');
+        $preview = $app->getInput()->getString(Request::PREVIEW, '') !== '';
+        // The common case, on every request of an open site: no database query.
+        if (!$active && !$preview) {
             return;
         }
 
         $settings = Settings::fromArray(self::themeConfig($this->db)[Settings::KEY] ?? null);
-        $request = $this->request();
+        $request = $this->request($preview);
         $bypass = (bool) $app->getIdentity()?->authorise('core.login.offline');
-        $decision = Policy::decide($settings, $request, true, $bypass, $this->articleAvailable($settings->page), $this->allowList());
+        $decision = Policy::decide($settings, $request, $active, $bypass, $this->articleAvailable($settings->page), $this->allowList());
 
         // No article chosen = the owner wants Joomla's own offline screen: nothing to warn about.
-        if ($decision->why === 'page_unavailable' && $settings->page > 0) {
+        if ($decision->why === 'page_unavailable' && $active && $settings->page > 0) {
             Log::throttled((string) $app->get('tmp_path'), 3600, 'WARN', 'page_unavailable', ['article' => $settings->page]);
         }
 
         match ($decision->outcome) {
             Outcome::Pass => null,
-            Outcome::ServePage => $this->servePage($settings->page, $decision),
+            Outcome::ServePage => $this->servePage($settings, $decision),
             Outcome::Refuse => $this->refuse($decision),
         };
     }
 
-    private function request(): Request
+    private function request(bool $preview): Request
     {
         $input = $this->app->getInput();
         $option = (string) $input->getCmd('option', '');
@@ -78,7 +95,7 @@ final class Gate
             return new Request(Channel::Api, $params);
         }
 
-        return new Request(Channel::Page, array_filter(['option' => $option]), $this->isHome());
+        return new Request(Channel::Page, array_filter(['option' => $option]), $this->isHome(), $preview);
     }
 
     /**
@@ -101,8 +118,10 @@ final class Gate
         return true;
     }
 
-    private function servePage(int $article, Decision $decision): void
+    private function servePage(Settings $settings, Decision $decision): void
     {
+        $article = $settings->page;
+        $this->serving = $settings;
         $input = $this->app->getInput();
         foreach (['task', 'layout', 'tmpl', 'catid', 'controller', 'Itemid'] as $key) {
             $input->set($key, null);
@@ -139,6 +158,41 @@ final class Gate
         if ($decision->noindex) {
             $this->app->setHeader('X-Robots-Tag', 'noindex', true);
         }
+    }
+
+    /**
+     * `onAfterInitialiseDocument`, after YOOtheme has built the theme config there (it does after routing). Header (with
+     * toolbar and mobile header, rendered inside it) and footer off for this request: the header template
+     * has no config switch, so a View loader filtered to that one template renders it empty; the footer
+     * renders only when `~theme.footer.content` is set.
+     */
+    public function hideChrome(): void
+    {
+        if ($this->serving === null || $this->serving->showChrome || !class_exists(Application::class, false)) {
+            return;
+        }
+        app(View::class)->addLoader(static fn(): string => '', '~theme/templates/header');
+        app(Config::class)->set('~theme.footer.content', null);
+    }
+
+    /** For the administrator: the chosen article exists but visitors cannot get it. */
+    public static function adminWarning(DatabaseInterface $db, SiteApplication|\Joomla\CMS\Application\CMSApplication $app): ?string
+    {
+        if (!$app->get('offline')) {
+            return null;
+        }
+        $page = Settings::fromArray(self::themeConfig($db)[Settings::KEY] ?? null)->page;
+        if ($page < 1) {
+            return null;
+        }
+        $query = $db->getQuery(true)
+            ->select($db->quoteName('state'))
+            ->from($db->quoteName('#__content'))
+            ->where($db->quoteName('id') . ' = :id')
+            ->bind(':id', $page, \Joomla\Database\ParameterType::INTEGER);
+
+        return (int) $db->setQuery($query)->loadResult() === 1 ? null
+            : 'Yoolab Maintenance Mode: the chosen article is missing or unpublished, so visitors get Joomla\'s plain offline screen. Choose an article in the YOOtheme customizer, Settings → Maintenance Mode.';
     }
 
     /** Published and visible to the current visitor's access levels: otherwise com_content shows an error. */

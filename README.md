@@ -3,7 +3,7 @@
 Shows visitors a maintenance or coming-soon page designed in the YOOtheme Pro builder, on WordPress and
 Joomla, while people with permission keep seeing the real site. Open source (MIT).
 
-**Status:** in development, not released yet. The settings panel in the customizer is not built yet.
+**Status:** in development, not released yet.
 
 YOOtheme and YOOtheme Pro are trademarks of YOOtheme GmbH. This project is not affiliated with them;
 it only uses YOOtheme Pro's public extension points and ships no YOOtheme code.
@@ -20,6 +20,31 @@ Changes: [`CHANGELOG.md`](CHANGELOG.md).
 | PHP | 8.3 |
 
 Without YOOtheme Pro active, the plugin does nothing and the site stays open.
+
+## Settings
+
+Everything is set in the YOOtheme customizer: **Settings → Maintenance Mode**.
+
+| Setting | What it does |
+|---|---|
+| Close the site to visitors | WordPress only. On Joomla, use Joomla's own "Site Offline" switch |
+| Mode | Maintenance or coming soon (below) |
+| Page / Article | What visitors see. Design it with the YOOtheme builder; on WordPress it may stay private, since it is shown only through this mode |
+| Expected return | Maintenance only: sent as `Retry-After` (15 minutes to 1 week) |
+| Search engines | Coming soon only: let search engines index the home address |
+| Show the header and footer | Off by default, so visitors do not follow menu links into the closed site |
+
+**Preview:** people with the bypass permission open `/?yoolab_maintenance_preview=1` (link in the panel
+and, on WordPress, in the admin bar) to see the page as visitors will, with the mode on or off.
+
+**While the mode is on**, WordPress shows "Maintenance mode on" / "Coming soon mode on" in the admin bar.
+Both CMSs warn administrators in the back end when the chosen page is missing or unpublished.
+
+**Page caches:** the served page is never stored in a page cache (`DONOTCACHEPAGE` and no-cache headers on
+WordPress; Joomla's page cache is told to skip it). On WordPress, saving changed settings also empties the
+cache of LiteSpeed Cache, WP Rocket, W3 Total Cache, WP Super Cache and FlyingPress, so pages cached before
+the site closed stop being served. A CDN that caches HTML (for example Cloudflare with a "cache
+everything" rule) must be purged by hand.
 
 ## Two modes
 
@@ -50,7 +75,7 @@ and a warning is written to the PHP error log (at most once an hour).
 
 | CMS | Request | Why |
 |---|---|---|
-| WordPress | `admin-ajax.php?action=yootheme` | YOOtheme's routes: images, the Newsletter element, Bridged Forms. Each route checks its own permissions |
+| WordPress | `admin-ajax.php?action=yootheme`, `?yootheme=…` | YOOtheme's routes: images, the Newsletter element, Bridged Forms. Each route checks its own permissions |
 | WordPress | `?wc-api=…` | WooCommerce payment notifications: blocking them would lose paid orders |
 | Joomla | `index.php?option=com_ajax&p=…` | YOOtheme's routes (same as above) |
 

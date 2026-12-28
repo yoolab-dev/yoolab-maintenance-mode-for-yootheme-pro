@@ -44,6 +44,9 @@ joomla() { # <service> <port> <database>
     docker compose exec -T -u www-data "$1" php cli/joomla.php extension:install --path=tmp/yootheme_j.zip -n >/dev/null
     docker compose exec -T "$1" rm -f tmp/yootheme_j.zip
     sql "$3" "UPDATE ${prefix}template_styles SET home = IF(template = 'yootheme', '1', '0') WHERE client_id = 0"
+    # Guided tours start on their own for a new administrator and send the browser to the dashboard,
+    # which closes the customizer a second after it opens in a browser test.
+    sql "$3" "UPDATE ${prefix}extensions SET enabled = 0 WHERE type = 'plugin' AND folder = 'system' AND element = 'guidedtours'"
     echo "lab: $1 $(docker compose exec -T -u www-data "$1" php cli/joomla.php --version -n | tr -d '\n'), YOOtheme style $(sql "$3" "SELECT id FROM ${prefix}template_styles WHERE template = 'yootheme' AND home = '1'")"
 }
 

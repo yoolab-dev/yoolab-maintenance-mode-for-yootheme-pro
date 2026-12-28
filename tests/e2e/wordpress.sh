@@ -14,15 +14,20 @@ pass=0 fail=0
 
 wp() { docker compose --profile tools run --rm -T wp-cli wp "$@" 2>/dev/null; }
 
-# set_config <json|null>: writes YOOtheme's theme config key yoolab_maintenance (null removes it).
+# set_config <json|null> [key]: writes a YOOtheme theme config key, yoolab_maintenance by default (null removes it).
 set_config() {
-    local encoded
+    local encoded key="${2:-yoolab_maintenance}"
     encoded="$(printf '%s' "$1" | base64 -w0)"
     wp eval '
         $mods = get_option("theme_mods_yootheme", []);
         $config = json_decode($mods["config"] ?? "{}", true) ?: [];
         $value = json_decode(base64_decode("'"$encoded"'"), true);
-        if ($value === null) { unset($config["yoolab_maintenance"]); } else { $config["yoolab_maintenance"] = $value; }
+        $path = explode(".", "'"$key"'");
+        $last = array_pop($path);
+        $node = &$config;
+        foreach ($path as $part) { if (!isset($node[$part]) || !is_array($node[$part])) { $node[$part] = []; } $node = &$node[$part]; }
+        if ($value === null) { unset($node[$last]); } else { $node[$last] = $value; }
+        unset($node);
         $mods["config"] = json_encode($config);
         update_option("theme_mods_yootheme", $mods);
     ' >/dev/null
@@ -69,7 +74,6 @@ if [[ -z "$page" ]]; then
 fi
 wp user get editor1 >/dev/null || wp user create editor1 editor1@example.test --role=editor --user_pass=editor-local-123 >/dev/null
 wp user get sub1 >/dev/null || wp user create sub1 sub1@example.test --role=subscriber --user_pass=sub-local-123 >/dev/null
-post="$(wp post list --post_type=post --post_status=publish --field=ID --format=ids | awk '{print $1}')"
 editor="$(login editor1 editor-local-123)"
 subscriber="$(login sub1 sub-local-123)"
 admin="$(login admin yootheme-local-123)"
@@ -77,14 +81,31 @@ wp user application-password delete admin --all >/dev/null || true
 app="admin:$(wp user application-password create admin mm-e2e --porcelain)"
 sub_app="sub1:$(wp user application-password create sub1 mm-e2e --porcelain)"
 
+footer='{"type":"layout","children":[{"type":"section","children":[{"type":"row","children":[{"type":"column","children":[{"type":"headline","props":{"content":"MM-E2E footer"}}]}]}]}]}'
+set_config "$footer" footer.content
+
+echo "== customizer panel"
+panel="$(curl -s -b "$admin" "$base/wp-admin/admin-ajax.php?action=yootheme&yootheme=customizer" | python3 -I -c '
+import base64, json, re, sys
+data = json.loads(base64.b64decode(re.search(r"yootheme\.customizer = JSON\.parse\(atob\(\"([^\"]+)\"\)\)", sys.stdin.read()).group(1)))
+panel = data["panels"].get("yoolab-maintenance") or {}
+print(data["sections"]["settings"]["fields"]["settings"]["items"].get("yoolab-maintenance"), len(panel.get("fields", {})), "We are back soon (private) (#'"$page"')" in panel.get("fields", {}).get("yoolab_maintenance.page", {}).get("options", {}))
+')"
+if [[ "$panel" == "Maintenance Mode 6 True" ]]; then pass=$((pass + 1)); echo "PASS panel listed under Settings, 6 fields, page in the picker"; else fail=$((fail + 1)); echo "FAIL panel ($panel)"; fi
+
 echo "== off"
-set_config null
-check "home open" / 200 '!MM-E2E'
+set_config "{\"enabled\":false,\"page\":$page}"
+check "home open" / 200 '!MM-E2E builder' 'MM-E2E footer' 'tm-toolbar'
+COOKIES="$admin" check "preview while off: the page, 200, noindex" '/?yoolab_maintenance_preview=1' 200 'MM-E2E builder page' 'x-robots-tag: noindex' '!retry-after'
+check "preview parameter ignored for visitors" '/?yoolab_maintenance_preview=1' 200 '!MM-E2E builder'
 check "REST open" /wp-json/wp/v2/posts 200
 
 echo "== maintenance"
 set_config "{\"enabled\":true,\"mode\":\"maintenance\",\"page\":$page,\"retry_after\":1800}"
 check "home: page, 503, Retry-After, noindex" / 503 'MM-E2E builder page' 'retry-after: 1800' 'x-robots-tag: noindex' 'noindex' 'cache-control: .*no-cache'
+check "header, toolbar and footer hidden by default" / 503 'MM-E2E builder page' '!tm-toolbar' '!tm-header' '!MM-E2E footer'
+check "YOOtheme front-end route reaches YOOtheme" '/?yootheme=no-such-route' 404 '!MM-E2E builder' '!yoolab_maintenance'
+COOKIES="$admin" check "toolbar reminder for the administrator" / 200 'Maintenance mode on'
 check "post: page instead of the post" /hello-world/ 503 'MM-E2E builder page' '!Hello world'
 check "unknown address" /no-such-page/ 503 'MM-E2E builder page'
 check "feed" /feed/ 503 'MM-E2E builder page'
@@ -94,14 +115,17 @@ check "REST refused" /wp-json/wp/v2/posts 503 'yoolab_maintenance' 'retry-after:
 check "REST via rest_route refused" '/?rest_route=/wp/v2/posts' 503 'yoolab_maintenance'
 check "admin-ajax refused (nopriv action)" '/wp-admin/admin-ajax.php?action=heartbeat' 503 'yoolab_maintenance'
 check "admin-ajax YOOtheme route reaches YOOtheme (its own 404)" '/wp-admin/admin-ajax.php?action=yootheme&p=no-such-route' 404 '!yoolab_maintenance'
-check "wc-api passes" '/?wc-api=test_gateway' 200 '!MM-E2E'
+check "wc-api passes" '/?wc-api=test_gateway' 200 '!MM-E2E builder'
 check "robots.txt passes" /robots.txt 200 'user-agent'
 check "login passes" /wp-login.php 200 'user_login'
 COOKIES="$subscriber" check "subscriber gets the page" / 503 'MM-E2E builder page'
-COOKIES="$editor" check "editor sees the real site" / 200 '!MM-E2E'
-COOKIES="$admin" check "administrator sees the real site" / 200 '!MM-E2E'
+COOKIES="$editor" check "editor sees the real site" / 200 '!MM-E2E builder'
+COOKIES="$admin" check "administrator sees the real site" / 200 '!MM-E2E builder'
 AUTH="$app" check "administrator REST passes" /wp-json/wp/v2/posts 200
 AUTH="$sub_app" check "subscriber REST refused" /wp-json/wp/v2/posts 503 'yoolab_maintenance'
+
+set_config "{\"enabled\":true,\"mode\":\"maintenance\",\"page\":$page,\"show_chrome\":true}"
+check "header and footer kept when the owner asks" / 503 'MM-E2E builder page' 'tm-toolbar' 'MM-E2E footer'
 
 echo "== coming soon"
 set_config "{\"enabled\":true,\"mode\":\"coming_soon\",\"page\":$page}"
@@ -119,11 +143,28 @@ wp eval 'unlink(WP_CONTENT_DIR . "/mu-plugins/mm-e2e-allow.php");'
 
 echo "== fail open"
 set_config '{"enabled":true,"mode":"maintenance","page":999999}'
-check "missing page: site stays open" / 200 '!MM-E2E'
+check "missing page: site stays open" / 200 '!MM-E2E builder'
 check "missing page: REST stays open" /wp-json/wp/v2/posts 200
+COOKIES="$admin" check "missing page: administrators are warned" /wp-admin/ 200 'chosen page is missing'
+
+echo "== page caches purged after a settings change"
+purge="$(wp eval '
+    function rocket_clean_domain() { echo "rocket-purged "; }
+    $listener = YOOtheme\app(MaintenanceMode\Listener\SaveListener::class);
+    $listener->handle(["yoolab_maintenance" => ["enabled" => false]]);
+    do_action("shutdown");
+' 2>&1 || true)"
+if [[ "$purge" == *rocket-purged* ]]; then pass=$((pass + 1)); echo "PASS changed settings purge WP Rocket at shutdown"; else fail=$((fail + 1)); echo "FAIL purge ($purge)"; fi
+same="$(wp eval '
+    function rocket_clean_domain() { echo "rocket-purged "; }
+    YOOtheme\app(MaintenanceMode\Listener\SaveListener::class)->handle(["yoolab_maintenance" => json_decode(json_decode(get_theme_mod("config"), true)["yoolab_maintenance"] ?? "null", true) ?? json_decode(get_theme_mod("config"), true)["yoolab_maintenance"]]);
+    do_action("shutdown");
+' 2>&1 || true)"
+if [[ "$same" != *rocket-purged* ]]; then pass=$((pass + 1)); echo "PASS unchanged settings purge nothing"; else fail=$((fail + 1)); echo "FAIL unchanged settings purged"; fi
 
 wp user application-password delete admin --all >/dev/null || true
 wp user application-password delete sub1 --all >/dev/null || true
 set_config null
+set_config null footer.content
 echo "e2e wordpress: $pass passed, $fail failed"
 ((fail == 0))

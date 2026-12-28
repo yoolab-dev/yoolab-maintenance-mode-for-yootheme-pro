@@ -38,6 +38,7 @@ class WP
 class WP_Post
 {
     public int $ID = 0;
+    public string $post_title = '';
     public string $post_type = '';
     public string $post_status = '';
 }
@@ -62,4 +63,22 @@ class WP_REST_Request
 class WP_Error
 {
     public function __construct(string|int $code = '', string $message = '', mixed $data = '') {}
+}
+
+/**
+ * @param array<string, mixed> $args
+ * @return list<WP_Post>
+ */
+function get_posts(array $args = []): array {}
+function get_theme_mod(string $name, mixed $default_value = false): mixed {}
+function home_url(string $path = '', ?string $scheme = null): string {}
+/** @param array<string, string> $args */
+function add_query_arg(array $args, string $url): string {}
+function esc_attr__(string $text, string $domain = 'default'): string {}
+function do_action(string $hook_name, mixed ...$arg): void {}
+
+class WP_Admin_Bar
+{
+    /** @param array<string, mixed> $args */
+    public function add_node(array $args): void {}
 }

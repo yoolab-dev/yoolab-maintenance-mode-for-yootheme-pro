@@ -18,6 +18,7 @@ final readonly class AllowList
     {
         return new self([
             new Rule(Channel::Api, 'action', equals: 'yootheme', reason: 'YOOtheme routes (admin-ajax.php?action=yootheme)'),
+            new Rule(Channel::Page, 'yootheme', reason: 'YOOtheme routes on the front end (?yootheme=)'),
             new Rule(Channel::Page, 'wc-api', reason: 'WooCommerce payment notifications (?wc-api=)'),
         ]);
     }

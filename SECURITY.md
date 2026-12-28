@@ -19,6 +19,8 @@ unless you ask otherwise.
   the documented filter/event. `xmlrpc.php` is not handled; its methods require credentials, except
   pingbacks.
 - **Bypass:** WordPress capability `yoolab_maintenance_bypass` or `manage_options`; Joomla `core.login.offline`.
+- **Preview:** `?yoolab_maintenance_preview=1` shows the chosen page only to people who already have the
+  bypass (they can see the real site anyway); for everyone else the parameter is ignored.
 - **Fail open:** a missing or unpublished page leaves the site open. That is a design choice (a blank site
   is worse), not a bypass.
 - **Data:** the plugin sets no cookies, makes no external requests and logs no user data (only the event

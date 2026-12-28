@@ -14,3 +14,9 @@ All notable changes to this project are documented here. Versions follow [Semant
   Newsletter element and Bridged Forms; WooCommerce payment notifications through `wc-api`) pass; every
   other API request gets 503. Developers can add more through the `yoolab_maintenance_allow` filter
   (WordPress) or the `onYoolabMaintenanceAllow` event (Joomla).
+- Settings panel in the customizer (Settings → Maintenance Mode): switch (WordPress), mode, page, expected
+  return, home indexing for coming soon, header and footer (hidden by default).
+- Preview at `?yoolab_maintenance_preview=1` for people with the bypass permission, with the mode on or off.
+- Page caches: the served page is never cached; on WordPress, changed settings empty the cache of LiteSpeed
+  Cache, WP Rocket, W3 Total Cache, WP Super Cache and FlyingPress.
+- Notices: admin bar status on WordPress; a back-end warning on both CMSs when the chosen page is missing.

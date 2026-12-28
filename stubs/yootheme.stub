@@ -13,6 +13,13 @@ class Application
 class Config
 {
     public function get(string $key, mixed $default = null): mixed {}
+
+    public function set(string $key, mixed $value): static {}
+}
+
+class View
+{
+    public function addLoader(callable $loader, ?string $filter = null): static {}
 }
 
 /**

@@ -32,6 +32,8 @@ namespace Joomla\Database {
         public function loadResult(): mixed;
         /** @return array<string, mixed>|null */
         public function loadAssoc(): ?array;
+        /** @return list<array<string, mixed>> */
+        public function loadAssocList(): array;
         /**
          * @param string|string[] $name
          * @return ($name is string ? string : string[])
@@ -73,6 +75,7 @@ namespace Joomla\CMS {
     class Factory
     {
         public static function getApplication(): \Joomla\CMS\Application\CMSApplication {}
+        public static function getContainer(): \Joomla\DI\Container {}
     }
 }
 
@@ -142,6 +145,20 @@ namespace Joomla\CMS\Plugin {
     class PluginHelper
     {
         public static function getPlugin(string $type, ?string $plugin = null): mixed {}
+    }
+}
+
+namespace Joomla\CMS\Event\PageCache {
+    class SetCachingEvent extends \Joomla\Event\Event
+    {
+        public function addResult(bool $data): void {}
+    }
+}
+
+namespace Joomla\CMS\Uri {
+    class Uri
+    {
+        public static function root(bool $pathonly = false, ?string $path = null): string {}
     }
 }
 

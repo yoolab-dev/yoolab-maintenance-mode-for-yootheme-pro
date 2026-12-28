@@ -33,6 +33,12 @@ final readonly class Decision
         return new self(Outcome::ServePage, 200, [], !($settings->indexComingSoon && $home), 'coming_soon');
     }
 
+    /** The page as visitors would get it, for someone with the bypass, whether the mode is on or not. */
+    public static function preview(): self
+    {
+        return new self(Outcome::ServePage, 200, [], true, 'preview');
+    }
+
     public static function refuse(Settings $settings): self
     {
         $headers = $settings->mode === Mode::Maintenance ? ['Retry-After' => (string) $settings->retryAfter] : [];

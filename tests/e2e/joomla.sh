@@ -24,7 +24,7 @@ offline() {
     sleep 3
 }
 
-# set_config <json|null>: YOOtheme's theme config key yoolab_maintenance in the default site style.
+# set_config <json|null> [key.path]: a YOOtheme theme config key (default yoolab_maintenance) in the default site style.
 set_config() {
     local style params
     style="$(sql "SELECT id FROM $(t template_styles) WHERE template = 'yootheme' AND client_id = 0 AND home = '1' LIMIT 1")"
@@ -36,13 +36,17 @@ params = json.loads(bytes.fromhex(sys.argv[1]).decode() or "{}")
 config = params.get("config") or "{}"
 config = json.loads(config) if isinstance(config, str) else config
 value = json.loads(sys.argv[2])
+*path, last = sys.argv[3].split(".")
+node = config
+for part in path:
+    node = node.setdefault(part, {})
 if value is None:
-    config.pop("yoolab_maintenance", None)
+    node.pop(last, None)
 else:
-    config["yoolab_maintenance"] = value
+    node[last] = value
 params["config"] = json.dumps(config)
 print(json.dumps(params).encode().hex())
-' "$params" "$1")"
+' "$params" "$1" "${2:-yoolab_maintenance}")"
     sql "UPDATE $(t template_styles) SET params = UNHEX('$params') WHERE id = $style"
 }
 
@@ -55,6 +59,15 @@ article() { # <title> <text>: id of a published, public article (created once)
         id="$(sql "SELECT id FROM $(t content) WHERE title = '$1' LIMIT 1")"
     fi
     echo "$id"
+}
+
+admin_login() { # <user> <password>: cookie jar signed in on the administrator
+    local file="$jar/admin-$1" form token
+    form="$(curl -sL -c "$file" -b "$file" "$base/administrator/index.php")"
+    token="$(grep -oE 'name="[0-9a-f]{32}" value="1"' <<<"$form" | head -1 | cut -d'"' -f2)"
+    curl -sL -o /dev/null -c "$file" -b "$file" --data-urlencode "username=$1" --data-urlencode "passwd=$2" \
+        -d "option=com_login&task=login&$token=1" "$base/administrator/index.php"
+    echo "$file"
 }
 
 login() { # <user> <password>: cookie jar signed in on the site (front end)
@@ -89,16 +102,34 @@ echo "site: $(cli --version | tr -d '\n'), plugin enabled: $(sql "SELECT enabled
 page="$(article 'MM E2E Soon' '<!-- {"type":"layout","children":[{"type":"section","children":[{"type":"row","children":[{"type":"column","children":[{"type":"headline","props":{"content":"MM-E2E builder article"}}]}]}]}]} -->')"
 other="$(article 'MM E2E Other' '<p>MM-E2E other article</p>')"
 admin="$(login admin yootheme-local-123)"
+backend="$(admin_login admin yootheme-local-123)"
+style="$(sql "SELECT id FROM $(t template_styles) WHERE template = 'yootheme' AND client_id = 0 AND home = '1' LIMIT 1")"
+set_config '{"type":"layout","children":[{"type":"section","children":[{"type":"row","children":[{"type":"column","children":[{"type":"headline","props":{"content":"MM-E2E footer"}}]}]}]}]}' footer.content
 
 echo "== off (Site Offline off)"
 offline off
 set_config "{\"mode\":\"maintenance\",\"page\":$page,\"retry_after\":1800}"
-check "home open" /index.php 200 '!MM-E2E builder'
+# A fresh Joomla site renders no header or toolbar (no modules there): the footer is the marker here.
+check "home open" /index.php 200 '!MM-E2E builder' 'MM-E2E footer'
+COOKIES="$admin" check "preview while online: the article, 200, noindex" "/index.php?yoolab_maintenance_preview=1" 200 'MM-E2E builder article' 'x-robots-tag: noindex'
+check "preview parameter ignored for visitors" "/index.php?yoolab_maintenance_preview=1" 200 '!MM-E2E builder'
+
+echo "== customizer panel (administrator)"
+panel="$(curl -s -b "$backend" "$base/administrator/index.php?option=com_ajax&templateStyle=$style&p=customizer&format=html" | python3 -I -c '
+import base64, json, re, sys
+match = re.search(r"yootheme\.customizer = JSON\.parse\(atob\(\"([^\"]+)\"\)\)", sys.stdin.read())
+data = json.loads(base64.b64decode(match.group(1))) if match else {"panels": {}, "sections": {"settings": {"fields": {"settings": {"items": {}}}}}}
+panel = data["panels"].get("yoolab-maintenance") or {}
+fields = panel.get("fields", {})
+print(data["sections"]["settings"]["fields"]["settings"]["items"].get("yoolab-maintenance"), len(fields), "yoolab_maintenance.enabled" in fields, "MM E2E Soon (#'"$page"')" in fields.get("yoolab_maintenance.page", {}).get("options", {}))
+')"
+if [[ "$panel" == "Maintenance Mode 6 False True" ]]; then pass=$((pass + 1)); echo "PASS panel: note + 5 fields, no switch (Joomla has its own), article in the picker"; else fail=$((fail + 1)); echo "FAIL panel ($panel)"; fi
 check "article open" "/index.php?option=com_content&view=article&id=$other" 200 'MM-E2E other article'
 
 echo "== maintenance (Site Offline on)"
 offline on
 check "home: article, 503, Retry-After, noindex" /index.php 503 'MM-E2E builder article' 'retry-after: 1800' 'x-robots-tag: noindex'
+check "header, toolbar and footer hidden by default" /index.php 503 'MM-E2E builder article' '!tm-toolbar' '!tm-header' '!MM-E2E footer'
 check "other article: replaced" "/index.php?option=com_content&view=article&id=$other" 503 'MM-E2E builder article' '!MM-E2E other article'
 check "other article as JSON: replaced" "/index.php?option=com_content&view=article&id=$other&format=json" 503 'MM-E2E builder article' '!MM-E2E other article'
 check "tmpl=component: replaced" "/index.php?option=com_content&view=article&id=$other&tmpl=component" 503 'MM-E2E builder article'
@@ -109,6 +140,9 @@ check "login form keeps Joomla's offline screen" "/index.php/component/users/log
 admin="$(login admin yootheme-local-123)"
 COOKIES="$admin" check "administrator (core.login.offline) sees the real site" "/index.php?option=com_content&view=article&id=$other" 200 'MM-E2E other article'
 
+set_config "{\"mode\":\"maintenance\",\"page\":$page,\"show_chrome\":true}"
+check "header and footer kept when the owner asks" /index.php 503 'MM-E2E builder article' 'MM-E2E footer'
+
 echo "== coming soon"
 set_config "{\"mode\":\"coming_soon\",\"page\":$page}"
 check "home: article, 200, noindex, no Retry-After" /index.php 200 'MM-E2E builder article' 'x-robots-tag: noindex' '!retry-after'
@@ -117,16 +151,33 @@ set_config "{\"mode\":\"coming_soon\",\"page\":$page,\"index\":true}"
 check "indexing allowed: home indexable" /index.php 200 'MM-E2E builder article' '!x-robots-tag'
 check "indexing allowed: other address noindex" "/index.php?option=com_content&view=article&id=$other" 200 'MM-E2E builder article' 'x-robots-tag: noindex'
 
+echo "== Joomla page cache on"
+sql "UPDATE $(t extensions) SET enabled = 1 WHERE type = 'plugin' AND folder = 'system' AND element = 'cache'"
+set_config "{\"mode\":\"maintenance\",\"page\":$page}"
+offline off
+curl -s -o /dev/null "$base/index.php"; curl -s -o /dev/null "$base/index.php"
+check "open site served (and cached)" /index.php 200 '!MM-E2E builder'
+offline on
+check "closed: the article, not the cached page" /index.php 503 'MM-E2E builder article'
+check "closed again: still the article" /index.php 503 'MM-E2E builder article'
+offline off
+check "reopened: the real page, the article was never cached" /index.php 200 '!MM-E2E builder'
+sql "UPDATE $(t extensions) SET enabled = 0 WHERE type = 'plugin' AND folder = 'system' AND element = 'cache'"
+docker compose exec -T "$service" sh -c 'rm -rf cache/page' >/dev/null
+offline on
+
 echo "== fail open"
 set_config '{"mode":"maintenance","page":999999}'
 check "missing article: Joomla's own offline screen" /index.php 503 '!MM-E2E builder'
 sql "UPDATE $(t content) SET state = 0 WHERE id = $page"
 set_config "{\"mode\":\"maintenance\",\"page\":$page}"
 check "unpublished article: Joomla's own offline screen" /index.php 503 '!MM-E2E builder'
+COOKIES="$backend" check "unpublished article: administrators are warned" "/administrator/index.php" 200 'chosen article is missing or unpublished'
 sql "UPDATE $(t content) SET state = 1 WHERE id = $page"
 
 offline off
 set_config null
+set_config null footer.content
 check "back online" /index.php 200 '!MM-E2E builder'
 echo "e2e $service: $pass passed, $fail failed"
 ((fail == 0))

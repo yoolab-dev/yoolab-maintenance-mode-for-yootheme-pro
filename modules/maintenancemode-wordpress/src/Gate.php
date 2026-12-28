@@ -13,6 +13,9 @@ use MaintenanceMode\Policy;
 use MaintenanceMode\Request;
 use MaintenanceMode\Settings;
 use YOOtheme\Config;
+use YOOtheme\View;
+
+use function YOOtheme\app;
 
 /**
  * Applies the decision on WordPress. Three doors, each hooked where WordPress knows the request kind and
@@ -42,6 +45,8 @@ final class Gate
         // Fires on admin-ajax.php before every wp_ajax_* handler.
         add_action('admin_init', [$this, 'onAdminInit'], 0);
         add_filter('rest_pre_dispatch', [$this, 'onRestPreDispatch'], 10, 3);
+        add_action('admin_notices', [$this, 'onAdminNotices']);
+        add_action('admin_bar_menu', [$this, 'onAdminBarMenu'], 100);
     }
 
     public function settings(): Settings
@@ -63,13 +68,19 @@ final class Gate
         }
 
         $params = [];
+        // YOOtheme answers its own front-end routes on parse_request too (usually first, and exits).
+        $route = $vars['yootheme'] ?? null;
+        if (is_string($route) && $route !== '') {
+            $params['yootheme'] = $route;
+        }
         $wcApi = $vars['wc-api'] ?? ($_GET['wc-api'] ?? null);
         if (is_string($wcApi)) {
             $params['wc-api'] = sanitize_key(wp_unslash($wcApi));
         }
 
+        $preview = isset($_GET[Request::PREVIEW]);
         $home = $wp->request === '' && $vars === [];
-        $decision = $this->decide(new Request($channel, $params, $home));
+        $decision = $this->decide(new Request($channel, $params, $home, $preview));
         if ($decision->outcome !== Outcome::ServePage) {
             return;
         }
@@ -93,7 +104,16 @@ final class Gate
             return $posts;
         });
 
-        add_action('template_redirect', static function () use ($decision): void {
+        // Page-cache plugins honour this constant: the page must never be stored as the site's content.
+        if (!defined('DONOTCACHEPAGE')) {
+            define('DONOTCACHEPAGE', true);
+        }
+
+        $showChrome = $this->settings()->showChrome;
+        add_action('template_redirect', static function () use ($decision, $showChrome): void {
+            if (!$showChrome) {
+                self::hideChrome();
+            }
             status_header($decision->status);
             nocache_headers();
             foreach ($decision->headers as $name => $value) {
@@ -150,15 +170,54 @@ final class Gate
         wp_send_json(['code' => 'yoolab_maintenance', 'message' => __('The site is closed for now.', 'yoolab-maintenance-mode-for-yootheme-pro')], $decision->status);
     }
 
+    /** A warning for administrators while the site would stay open because the page is gone. */
+    public function onAdminNotices(): void
+    {
+        $settings = $this->settings();
+        if (!$settings->enabled || $this->page() !== null || !current_user_can('manage_options')) {
+            return;
+        }
+        printf(
+            '<div class="notice notice-warning"><p>%s</p></div>',
+            esc_html__('Maintenance Mode is on, but the chosen page is missing, unpublished or not a page: the site stays open. Choose a page in the YOOtheme customizer, Settings → Maintenance Mode.', 'yoolab-maintenance-mode-for-yootheme-pro'),
+        );
+    }
+
+    /** A reminder in the toolbar for people who see the real site while visitors do not. */
+    public function onAdminBarMenu(\WP_Admin_Bar $bar): void
+    {
+        $settings = $this->settings();
+        if (!$settings->enabled || $this->page() === null || !Capability::current()) {
+            return;
+        }
+        $bar->add_node([
+            'id' => 'yoolab-maintenance',
+            'title' => $settings->mode->value === 'coming_soon' ? esc_html__('Coming soon mode on', 'yoolab-maintenance-mode-for-yootheme-pro') : esc_html__('Maintenance mode on', 'yoolab-maintenance-mode-for-yootheme-pro'),
+            'href' => add_query_arg([Request::PREVIEW => '1'], home_url('/')),
+            'meta' => ['title' => esc_attr__('Visitors see the maintenance page. Click to preview it.', 'yoolab-maintenance-mode-for-yootheme-pro')],
+        ]);
+    }
+
+    /**
+     * Header (with toolbar and mobile header, rendered inside it) and footer off for this request only.
+     * The header template has no config switch: a View loader filtered to that one template renders it
+     * empty. The footer renders only when `~theme.footer.content` is set.
+     */
+    private static function hideChrome(): void
+    {
+        app(View::class)->addLoader(static fn(): string => '', '~theme/templates/header');
+        app(Config::class)->set('~theme.footer.content', null);
+    }
+
     private function decide(Request $request): Decision
     {
         $settings = $this->settings();
-        if (!$settings->enabled) {
+        // The common case, on every request of an open site: no page lookup, no filter.
+        if (!$settings->enabled && !$request->preview) {
             return Decision::pass('inactive');
         }
-
-        $decision = Policy::decide($settings, $request, true, Capability::current(), $this->page() !== null, $this->allowList());
-        if ($decision->why === 'page_unavailable') {
+        $decision = Policy::decide($settings, $request, $settings->enabled, Capability::current(), $this->page() !== null, $this->allowList());
+        if ($decision->why === 'page_unavailable' && $settings->enabled) {
             Log::throttled(get_temp_dir(), 3600, 'WARN', 'page_unavailable', ['page' => $settings->page]);
         }
 

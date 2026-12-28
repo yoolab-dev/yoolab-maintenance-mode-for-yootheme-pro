@@ -80,6 +80,10 @@ it('keeps YOOtheme routes working on WordPress (Newsletter element, Bridged Form
         ->and(decideWp(new Request(Channel::Api, ['action' => 'heartbeat']))->outcome)->toBe(Outcome::Refuse);
 });
 
+it('keeps YOOtheme front-end routes working on WordPress', function () {
+    expect(decideWp(new Request(Channel::Page, ['yootheme' => 'theme/newsletter/subscribe']))->outcome)->toBe(Outcome::Pass);
+});
+
 it('keeps WooCommerce payment notifications working, or paid orders would be lost', function () {
     expect(decideWp(new Request(Channel::Page, ['wc-api' => 'wc_stripe']))->outcome)->toBe(Outcome::Pass)
         ->and(decideWp(new Request(Channel::Page, ['wc-api' => '']))->outcome)->toBe(Outcome::ServePage);
@@ -97,3 +101,18 @@ it('stays online when the chosen page is missing (fail open)', function (Channel
 
     expect($decision->outcome)->toBe(Outcome::Pass)->and($decision->why)->toBe('page_unavailable');
 })->with([Channel::Page, Channel::Api]);
+
+it('shows a preview to people with the bypass, even while the mode is off', function () {
+    $decision = decideWp(new Request(Channel::Page, preview: true), active: false, bypass: true);
+
+    expect($decision->outcome)->toBe(Outcome::ServePage)
+        ->and($decision->status)->toBe(200)
+        ->and($decision->noindex)->toBeTrue()
+        ->and($decision->why)->toBe('preview');
+});
+
+it('ignores the preview parameter without the bypass, or without a page', function () {
+    expect(decideWp(new Request(Channel::Page, preview: true), active: false)->outcome)->toBe(Outcome::Pass)
+        ->and(decideWp(new Request(Channel::Page, preview: true), bypass: true, page: false)->outcome)->toBe(Outcome::Pass)
+        ->and(decideWp(new Request(Channel::Page, preview: true))->why)->toBe('maintenance');
+});

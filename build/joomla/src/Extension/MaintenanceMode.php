@@ -10,6 +10,7 @@ use Joomla\CMS\Application\SiteApplication;
 use Joomla\CMS\Plugin\CMSPlugin;
 use Joomla\Database\DatabaseAwareInterface;
 use Joomla\Database\DatabaseAwareTrait;
+use Joomla\CMS\Event\PageCache\SetCachingEvent;
 use Joomla\Event\Priority;
 use Joomla\Event\SubscriberInterface;
 use MaintenanceMode\Joomla\Gate;
@@ -20,6 +21,8 @@ final class MaintenanceMode extends CMSPlugin implements SubscriberInterface, Da
 {
     use DatabaseAwareTrait;
 
+    private ?Gate $gate = null;
+
     public static function getSubscribedEvents(): array
     {
         return [
@@ -27,6 +30,10 @@ final class MaintenanceMode extends CMSPlugin implements SubscriberInterface, Da
             'onAfterInitialise' => ['onAfterInitialise', Priority::NORMAL],
             // Before other system plugins act on the routed request (page cache, SEF rewrites).
             'onAfterRoute' => ['onAfterRoute', Priority::HIGH],
+            // Dispatched by Joomla's page cache plugin before it serves or stores a page.
+            'onPageCacheSetCaching' => 'onPageCacheSetCaching',
+            // YOOtheme builds ~theme here at priority 50 (higher runs first): hide header/footer after it.
+            'onAfterInitialiseDocument' => ['onAfterInitialiseDocument', Priority::LOW],
         ];
     }
 
@@ -43,10 +50,38 @@ final class MaintenanceMode extends CMSPlugin implements SubscriberInterface, Da
     public function onAfterRoute(): void
     {
         $app = $this->getApplication();
+
+        // Administrator pages (the user is known by now): warn when visitors would get the plain screen.
+        // YOOtheme is not booted on most of them, and the warning does not need it.
+        if ($app->isClient('administrator')) {
+            if ($app->getInput()->getCmd('option') !== 'com_ajax' && $app->getInput()->getCmd('format', 'html') === 'html'
+                && $app->getIdentity()?->authorise('core.admin')) {
+                $warning = Gate::adminWarning($this->getDatabase(), $app);
+                if ($warning !== null) {
+                    $app->enqueueMessage($warning, 'warning');
+                }
+            }
+
+            return;
+        }
         if (!$app instanceof SiteApplication || !class_exists(Application::class, false)) {
             return;
         }
 
-        (new Gate($app, $this->getDatabase(), $this->getDispatcher()))->handle();
+        $this->gate = new Gate($app, $this->getDatabase(), $this->getDispatcher());
+        $this->gate->handle();
+    }
+
+    /** The chosen article is never served from, nor stored in, Joomla's page cache. */
+    public function onPageCacheSetCaching(SetCachingEvent $event): void
+    {
+        if ($this->gate?->serving() !== null) {
+            $event->addResult(false);
+        }
+    }
+
+    public function onAfterInitialiseDocument(): void
+    {
+        $this->gate?->hideChrome();
     }
 }

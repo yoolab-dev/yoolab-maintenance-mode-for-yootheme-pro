@@ -38,3 +38,12 @@ it('rejects invalid values', function () {
 it('keeps Retry-After between one minute and one week', function (mixed $in, int $out) {
     expect(Settings::fromArray(['retry_after' => $in])->retryAfter)->toBe($out);
 })->with([[0, 60], [59, 60], [60, 60], [604800, 604800], [9999999, 604800]]);
+
+it('hides the header and footer unless the owner keeps them', function () {
+    expect(Settings::fromArray([])->showChrome)->toBeFalse()
+        ->and(Settings::fromArray(['show_chrome' => true])->showChrome)->toBeTrue();
+});
+
+it('has theme defaults that validate to the same settings as nothing stored', function () {
+    expect(Settings::fromArray(Settings::defaults()))->toEqual(Settings::fromArray(null));
+});

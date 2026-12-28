@@ -17,6 +17,9 @@ final class Policy
      */
     public static function decide(Settings $settings, Request $request, bool $active, bool $bypass, bool $pageAvailable, AllowList $allow): Decision
     {
+        if ($request->preview && $bypass && $pageAvailable && $request->channel === Channel::Page) {
+            return Decision::preview();
+        }
         if (!$active) {
             return Decision::pass('inactive');
         }
