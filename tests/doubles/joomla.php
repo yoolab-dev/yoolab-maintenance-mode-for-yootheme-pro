@@ -36,6 +36,28 @@ namespace Joomla\Event {
     interface DispatcherInterface {}
 }
 
+namespace Joomla\CMS\Event\Module {
+    final class AfterCleanModuleListEvent
+    {
+        /** @param list<object> $modules */
+        public function __construct(private array $modules) {}
+
+        /** @return list<object> */
+        public function getModules(): array
+        {
+            return $this->modules;
+        }
+
+        /** @param list<object> $modules */
+        public function updateModules(array $modules): static
+        {
+            $this->modules = $modules;
+
+            return $this;
+        }
+    }
+}
+
 namespace Joomla\CMS\Application {
     class SiteApplication
     {
@@ -115,6 +137,9 @@ namespace MaintenanceMode\Tests {
 
     final class FakeDatabase implements \Joomla\Database\DatabaseInterface
     {
+        /** @param array<string, mixed> $settings */
+        public function __construct(private array $settings = []) {}
+
         public function getQuery(bool $new = false): object
         {
             return new class {
@@ -143,7 +168,7 @@ namespace MaintenanceMode\Tests {
 
         public function loadResult(): string
         {
-            return (string) json_encode(['config' => json_encode(['yoolab_maintenance' => ['page' => 9]])]);
+            return (string) json_encode(['config' => json_encode(['yoolab_maintenance' => ['page' => 9] + $this->settings])]);
         }
 
         /** @return array<string, string> */

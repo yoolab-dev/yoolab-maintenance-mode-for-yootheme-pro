@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaintenanceMode\Joomla;
 
 use Joomla\CMS\Application\SiteApplication;
+use Joomla\CMS\Event\Module\AfterCleanModuleListEvent;
 use Joomla\Database\DatabaseInterface;
 use Joomla\Event\DispatcherInterface;
 use Joomla\Event\Event;
@@ -185,6 +186,21 @@ final class Gate
         }
         app(View::class)->addLoader(static fn(): string => '', '~theme/templates/header');
         app(Config::class)->set('~theme.footer.content', null);
+    }
+
+    /**
+     * `onAfterCleanModuleList`: modules around the article (latest articles, for example) would show titles and links of
+     * the closed site.
+     */
+    public function hideModules(AfterCleanModuleListEvent $event): void
+    {
+        if ($this->serving === null || $this->serving->showChrome) {
+            return;
+        }
+        $event->updateModules(array_values(array_filter(
+            $event->getModules(),
+            static fn(object $module): bool => !in_array($module->position ?? '', Settings::CHROME_POSITIONS, true),
+        )));
     }
 
     /** For the administrator: the chosen article exists but visitors cannot get it. */

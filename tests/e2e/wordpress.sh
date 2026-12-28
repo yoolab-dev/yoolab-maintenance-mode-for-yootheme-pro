@@ -93,6 +93,14 @@ print(data["sections"]["settings"]["fields"]["settings"]["items"].get("yoolab-ma
 ')"
 if [[ "$panel" == "Maintenance Mode 6 True" ]]; then pass=$((pass + 1)); echo "PASS panel listed under Settings, 6 fields, page in the picker"; else fail=$((fail + 1)); echo "FAIL panel ($panel)"; fi
 
+# A widget in every position around the page; the plain page is the one YOOtheme prints the sidebar on.
+plain="$(wp post list --post_type=page --title='MM-E2E plain' --post_status=private --field=ID --format=ids)"
+[[ -n "$plain" ]] || plain="$(wp post create --post_type=page --post_status=private --post_title='MM-E2E plain' --post_content='<p>MM-E2E plain page</p>' --porcelain)"
+for position in top bottom sidebar; do
+    wp widget reset "$position" >/dev/null
+    wp widget add text "$position" --title="MM-E2E widget $position" --text="secret" >/dev/null
+done
+
 echo "== off"
 set_config "{\"enabled\":false,\"page\":$page}"
 check "home open" / 200 '!MM-E2E builder' 'MM-E2E footer' 'tm-toolbar'
@@ -134,6 +142,11 @@ COOKIES="$admin" check "administrator sees the real site" / 200 '!MM-E2E builder
 AUTH="$app" check "administrator REST passes" /wp-json/wp/v2/posts 200
 AUTH="$sub_app" check "subscriber REST refused" /wp-json/wp/v2/posts 503 'yoolab_maintenance'
 
+check "widgets around the page hidden by default" / 503 'MM-E2E builder page' '!MM-E2E widget'
+set_config "{\"enabled\":true,\"mode\":\"maintenance\",\"page\":$plain}"
+check "plain page: widgets hidden, no sidebar column" / 503 'MM-E2E plain page' '!MM-E2E widget' '!tm-sidebar'
+set_config "{\"enabled\":true,\"mode\":\"maintenance\",\"page\":$plain,\"show_chrome\":true}"
+check "plain page: widgets kept when the owner asks" / 503 'MM-E2E widget top' 'MM-E2E widget bottom' 'MM-E2E widget sidebar'
 set_config "{\"enabled\":true,\"mode\":\"maintenance\",\"page\":$page,\"show_chrome\":true}"
 check "header and footer kept when the owner asks" / 503 'MM-E2E builder page' 'tm-toolbar' 'MM-E2E footer'
 
@@ -174,6 +187,7 @@ if [[ "$same" != *rocket-purged* ]]; then pass=$((pass + 1)); echo "PASS unchang
 
 wp user application-password delete admin --all >/dev/null || true
 wp user application-password delete sub1 --all >/dev/null || true
+for position in top bottom sidebar; do wp widget reset "$position" >/dev/null; done
 set_config null
 set_config null footer.content
 echo "e2e wordpress: $pass passed, $fail failed"

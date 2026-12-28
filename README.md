@@ -32,7 +32,7 @@ Everything is set in the YOOtheme customizer: **Settings → Maintenance Mode**.
 | Page / Article | What visitors see. Design it with the YOOtheme builder; on WordPress it may stay private, since it is shown only through this mode |
 | Expected return | Maintenance only: sent as `Retry-After` (15 minutes to 1 week) |
 | Search engines | Coming soon only: let search engines index the home address |
-| Show the header and footer | Off by default, so visitors do not follow menu links into the closed site |
+| Show the header and footer | Off by default, together with the `top`, `bottom` and `sidebar` positions, so visitors see no menu, title or link of the closed site |
 
 **Preview:** people with the bypass permission open `/?yoolab_maintenance_preview=1` (link in the panel
 and, on WordPress, in the admin bar) to see the page as visitors will, with the mode on or off.

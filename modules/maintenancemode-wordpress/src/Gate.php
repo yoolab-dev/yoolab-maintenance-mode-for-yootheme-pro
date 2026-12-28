@@ -224,6 +224,10 @@ final class Gate
     {
         app(View::class)->addLoader(static fn(): string => '', '~theme/templates/header');
         app(Config::class)->set('~theme.footer.content', null);
+        // Widgets around the page (recent posts, for example) would show titles and links of the closed site.
+        add_filter('sidebars_widgets', static fn($sidebars) => is_array($sidebars)
+            ? array_fill_keys(Settings::CHROME_POSITIONS, []) + $sidebars
+            : $sidebars, PHP_INT_MAX);
     }
 
     private function decide(Request $request): Decision

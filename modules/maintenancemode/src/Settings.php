@@ -16,6 +16,9 @@ final readonly class Settings
     public const RETRY_MIN = 60;
     public const RETRY_MAX = 604800;
 
+    /** YOOtheme positions around the page, hidden together with the header and footer. */
+    public const array CHROME_POSITIONS = ['top', 'bottom', 'sidebar'];
+
     public function __construct(
         /** WordPress only: Joomla's own "Site Offline" switch turns the mode on there. */
         public bool $enabled = false,
@@ -26,7 +29,7 @@ final readonly class Settings
         public int $retryAfter = self::RETRY_DEFAULT,
         /** Coming-soon mode only: let search engines index the home address. */
         public bool $indexComingSoon = false,
-        /** Keep YOOtheme's header, toolbar and footer on the page (hidden by default). */
+        /** Keep YOOtheme's header, toolbar, footer and the positions around the page (hidden by default). */
         public bool $showChrome = false,
     ) {}
 

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Joomla\CMS\Application\SiteApplication;
+use Joomla\CMS\Event\Module\AfterCleanModuleListEvent;
 use MaintenanceMode\Joomla\Gate;
 use MaintenanceMode\Tests\FakeDatabase;
 use MaintenanceMode\Tests\FakeDispatcher;
@@ -55,4 +56,19 @@ it('matches a rule a developer adds only against the handler com_ajax runs', fun
     'the plugin' => [['plugin' => 'mygateway', 'group' => 'system'], false],
     'another plugin' => [['plugin' => 'foo'], true],
     'the plugin named next to a module: com_ajax runs the module' => [['plugin' => 'mygateway', 'module' => 'articles_latest'], true],
+]);
+
+it('hides the modules around the article, unless the owner keeps the header and footer', function (array $settings, array $query, array $left) {
+    $gate = new Gate(new SiteApplication(new FakeInput($query)), new FakeDatabase($settings), new FakeDispatcher());
+    ob_start();
+    $gate->handle();
+    ob_end_clean();
+    $event = new AfterCleanModuleListEvent(array_map(static fn(string $position): object => (object) ['position' => $position], ['top', 'navbar', 'sidebar', 'builder-1', 'bottom']));
+    $gate->hideModules($event);
+
+    expect(array_column($event->getModules(), 'position'))->toBe($left);
+})->with([
+    'hidden by default' => [[], ['option' => 'com_content'], ['navbar', 'builder-1']],
+    'kept' => [['show_chrome' => true], ['option' => 'com_content'], ['top', 'navbar', 'sidebar', 'builder-1', 'bottom']],
+    'a request that does not get the article' => [[], ['option' => 'com_ajax'], ['top', 'navbar', 'sidebar', 'builder-1', 'bottom']],
 ]);

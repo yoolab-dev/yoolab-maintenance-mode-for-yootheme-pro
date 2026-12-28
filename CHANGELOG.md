@@ -28,4 +28,6 @@ All notable changes to this project are documented here. Versions follow [Semant
   `?robots=1`. Such an address now shows the maintenance page, `robots.txt` and favicon requests get only
   that, and `wc-api` passes only while WooCommerce is active. If you closed a site with a development build,
   update: hidden pages may have been visible.
+- With the header and footer hidden, the `top`, `bottom` and `sidebar` positions are hidden too: a list of recent posts
+  there showed titles and links of the closed site.
 - Joomla: `com_ajax` requests that name a module, plugin or template no longer pass by adding a `p` value.
