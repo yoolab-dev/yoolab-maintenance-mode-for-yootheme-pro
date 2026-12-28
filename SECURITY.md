@@ -1,0 +1,25 @@
+# Security policy
+
+Please report vulnerabilities **privately**, never in a public issue.
+
+- Use the repository's private vulnerability reporting: "Security" tab, then "Report a vulnerability".
+- Include the affected version, the CMS (WordPress / Joomla), the YOOtheme Pro version, and the
+  steps to reproduce.
+
+You will get an acknowledgement within 7 days. Fixes are released as patch versions and credited
+unless you ask otherwise.
+
+## Scope notes
+
+- **What the plugin promises:** while the mode is on, a visitor without the bypass sees only the chosen
+  page. A way to read other content (a front-end address, REST, `admin-ajax.php`, `com_ajax`) without the
+  bypass is in scope.
+- **Allowed on purpose:** YOOtheme's own routes (they check their own permissions; a public YOOtheme route
+  is YOOtheme's scope), WooCommerce `wc-api` notifications, and whatever a site's developer adds through
+  the documented filter/event. `xmlrpc.php` is not handled; its methods require credentials, except
+  pingbacks.
+- **Bypass:** WordPress capability `yoolab_maintenance_bypass` or `manage_options`; Joomla `core.login.offline`.
+- **Fail open:** a missing or unpublished page leaves the site open. That is a design choice (a blank site
+  is worse), not a bypass.
+- **Data:** the plugin sets no cookies, makes no external requests and logs no user data (only the event
+  name and the configured page id).

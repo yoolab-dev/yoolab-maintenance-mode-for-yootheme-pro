@@ -1,0 +1,196 @@
+<?php
+// Signatures of the Joomla classes this plugin calls (subset), checked against Joomla 6.2.2.
+
+namespace {
+    const JPATH_ROOT = '';
+    const JVERSION = '';
+}
+
+namespace Joomla\Database {
+    final class ParameterType
+    {
+        public const INTEGER = 'int';
+        public const STRING = 'string';
+    }
+
+    interface QueryInterface
+    {
+        /** @param string|string[] $columns */
+        public function select(string|array $columns): static;
+        public function from(string $table): static;
+        /** @param string|string[] $conditions */
+        public function where(string|array $conditions): static;
+        /** @param string|string[] $columns */
+        public function order(string|array $columns): static;
+        public function bind(string $key, mixed &$value, string $dataType = ParameterType::STRING): static;
+    }
+
+    interface DatabaseInterface
+    {
+        public function getQuery(bool $new = false): QueryInterface;
+        public function setQuery(QueryInterface|string $query, int $offset = 0, int $limit = 0): static;
+        public function loadResult(): mixed;
+        /** @return array<string, mixed>|null */
+        public function loadAssoc(): ?array;
+        /**
+         * @param string|string[] $name
+         * @return ($name is string ? string : string[])
+         */
+        public function quoteName(string|array $name): string|array;
+    }
+
+    interface DatabaseAwareInterface
+    {
+        public function setDatabase(DatabaseInterface $db): void;
+    }
+
+    trait DatabaseAwareTrait
+    {
+        protected function getDatabase(): DatabaseInterface {}
+        public function setDatabase(DatabaseInterface $db): void {}
+    }
+}
+
+namespace Joomla\DI {
+    interface ServiceProviderInterface
+    {
+        public function register(Container $container): void;
+    }
+
+    class Container
+    {
+        public function set(string $key, mixed $value, bool $shared = false, bool $protected = false): static {}
+        /**
+         * @template T of object
+         * @param class-string<T>|string $id
+         * @return ($id is class-string<T> ? T : object)
+         */
+        public function get(string $id): object {}
+    }
+}
+
+namespace Joomla\CMS {
+    class Factory
+    {
+        public static function getApplication(): \Joomla\CMS\Application\CMSApplication {}
+    }
+}
+
+namespace Joomla\CMS\User {
+    class User
+    {
+        public function authorise(string $action, ?string $assetname = null): bool {}
+        /** @return list<int|string> */
+        public function getAuthorisedViewLevels(): array {}
+    }
+}
+
+namespace Joomla\CMS\Input {
+    class Input
+    {
+        public function getCmd(string $name, mixed $default = null): mixed {}
+        public function getString(string $name, mixed $default = null): mixed {}
+        public function set(string $name, mixed $value): void {}
+    }
+}
+
+namespace Joomla\CMS\Menu {
+    class MenuItem
+    {
+        /** @var int|string */
+        public $home = 0;
+        /** @var array<string, mixed> */
+        public $query = [];
+    }
+
+    class AbstractMenu
+    {
+        public function getActive(): ?MenuItem {}
+    }
+}
+
+namespace Joomla\CMS\Application {
+    class CMSApplication
+    {
+        public function enqueueMessage(string $msg, string $type = 'message'): void {}
+        public function isClient(string $identifier): bool {}
+        public function getIdentity(): ?\Joomla\CMS\User\User {}
+        public function getInput(): \Joomla\CMS\Input\Input {}
+        public function get(string $key, mixed $default = null): mixed {}
+        public function set(string $key, mixed $value = null): mixed {}
+        public function allowCache(?bool $allow = null): bool {}
+        public function setHeader(string $name, string $value, bool $replace = false): static {}
+        public function sendHeaders(): static {}
+        public function close(int $code = 0): never {}
+        /** @param array<string, mixed> $options */
+        public function getMenu(?string $name = null, array $options = []): ?\Joomla\CMS\Menu\AbstractMenu {}
+    }
+
+    class SiteApplication extends CMSApplication {}
+}
+
+namespace Joomla\CMS\Plugin {
+    abstract class CMSPlugin
+    {
+        public function getApplication(): \Joomla\CMS\Application\CMSApplication {}
+        public function setApplication(\Joomla\CMS\Application\CMSApplication $application): void {}
+        public function getDispatcher(): \Joomla\Event\DispatcherInterface {}
+        /** @param array<string, mixed> $config */
+        public function __construct(\Joomla\Event\DispatcherInterface $dispatcher, array $config = []) {}
+    }
+
+    class PluginHelper
+    {
+        public static function getPlugin(string $type, ?string $plugin = null): mixed {}
+    }
+}
+
+namespace Joomla\CMS\Extension {
+    interface PluginInterface {}
+}
+
+namespace Joomla\Event {
+    interface SubscriberInterface
+    {
+        /** @return array<string, string|array{0: string, 1?: int}> */
+        public static function getSubscribedEvents(): array;
+    }
+
+    final class Priority
+    {
+        public const HIGH = 75;
+        public const NORMAL = 0;
+        public const LOW = -75;
+    }
+
+    interface EventInterface
+    {
+        public function getArgument(string $name, mixed $default = null): mixed;
+    }
+
+    class Event implements EventInterface
+    {
+        /** @param array<string, mixed> $arguments */
+        public function __construct(string $name, array $arguments = []) {}
+        public function getArgument(string $name, mixed $default = null): mixed {}
+        public function setArgument(string $name, mixed $value): static {}
+    }
+
+    interface DispatcherInterface
+    {
+        public function dispatch(string $name, ?EventInterface $event = null): EventInterface;
+    }
+}
+
+namespace Joomla\CMS\Installer {
+    class InstallerAdapter {}
+
+    interface InstallerScriptInterface
+    {
+        public function install(InstallerAdapter $adapter): bool;
+        public function update(InstallerAdapter $adapter): bool;
+        public function uninstall(InstallerAdapter $adapter): bool;
+        public function preflight(string $type, InstallerAdapter $adapter): bool;
+        public function postflight(string $type, InstallerAdapter $adapter): bool;
+    }
+}

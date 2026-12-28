@@ -1,0 +1,47 @@
+{
+    "name": "yoolab/maintenance-mode",
+    "description": "Yoolab Maintenance Mode for YOOtheme Pro: show visitors a maintenance or coming-soon page designed in the YOOtheme builder.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.3"
+    },
+    "require-dev": {
+        "laravel/pint": "1.33.0",
+        "pestphp/pest": "5.5.0",
+        "phpstan/phpstan": "2.4.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "MaintenanceMode\\": "modules/maintenancemode/src/",
+            "MaintenanceMode\\Wordpress\\": "modules/maintenancemode-wordpress/src/",
+            "MaintenanceMode\\Joomla\\": "modules/maintenancemode-joomla/src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "MaintenanceMode\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "lint": "taskset -c 0-7 pint --test",
+        "fix": "taskset -c 0-7 pint",
+        "analyse": "taskset -c 0-7 phpstan analyse --memory-limit=1G",
+        "test": "taskset -c 0-7 pest --testsuite=Unit",
+        "check": [
+            "@lint",
+            "@analyse",
+            "@test"
+        ]
+    },
+    "config": {
+        "platform": {
+            "php": "8.4.28"
+        },
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "minimum-stability": "stable"
+}

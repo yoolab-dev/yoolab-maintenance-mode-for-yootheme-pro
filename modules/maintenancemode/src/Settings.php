@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaintenanceMode;
+
+/**
+ * The owner's choices, read from YOOtheme's theme config (key `yoolab_maintenance`). Every value is
+ * validated here: the config is edited in the customizer and may hold anything.
+ */
+final readonly class Settings
+{
+    public const KEY = 'yoolab_maintenance';
+
+    public const RETRY_DEFAULT = 3600;
+    public const RETRY_MIN = 60;
+    public const RETRY_MAX = 604800;
+
+    public function __construct(
+        /** WordPress only: Joomla's own "Site Offline" switch turns the mode on there. */
+        public bool $enabled = false,
+        public Mode $mode = Mode::Maintenance,
+        /** WordPress page id or Joomla article id; 0 = none chosen. */
+        public int $page = 0,
+        /** Seconds sent in Retry-After (maintenance mode only). */
+        public int $retryAfter = self::RETRY_DEFAULT,
+        /** Coming-soon mode only: let search engines index the home address. */
+        public bool $indexComingSoon = false,
+    ) {}
+
+    public static function fromArray(mixed $raw): self
+    {
+        if (!is_array($raw)) {
+            return new self();
+        }
+
+        $page = filter_var($raw['page'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        $retry = filter_var($raw['retry_after'] ?? self::RETRY_DEFAULT, FILTER_VALIDATE_INT);
+        $retry = $retry === false ? self::RETRY_DEFAULT : max(self::RETRY_MIN, min(self::RETRY_MAX, $retry));
+
+        return new self(
+            enabled: self::bool($raw['enabled'] ?? false),
+            mode: Mode::tryFrom(is_string($raw['mode'] ?? null) ? $raw['mode'] : '') ?? Mode::Maintenance,
+            page: $page === false ? 0 : $page,
+            retryAfter: $retry,
+            indexComingSoon: self::bool($raw['index'] ?? false),
+        );
+    }
+
+    private static function bool(mixed $value): bool
+    {
+        return filter_var($value, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? false;
+    }
+}
