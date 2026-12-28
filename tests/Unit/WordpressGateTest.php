@@ -29,7 +29,7 @@ function gateWp(array $vars, bool $enabled = true): array
 
 afterEach(function () {
     $_GET = [];
-    unset($GLOBALS['mm_capabilities'], $GLOBALS['mm_actions'], $GLOBALS['mm_done']);
+    unset($GLOBALS['mm_capabilities'], $GLOBALS['mm_actions'], $GLOBALS['mm_priorities'], $GLOBALS['mm_done']);
 });
 
 it('closes a page whose address carries a parameter nothing answers', function (array $extra) {
@@ -110,4 +110,10 @@ it('calls only the cache plugins that are active', function () {
     define('BREEZE_VERSION', '2.6.9');
     PageCaches::purge();
     expect($GLOBALS['mm_done'])->toBe(['breeze_clear_all_cache']);
+});
+
+it('empties the page caches before LiteSpeed Cache sends its headers at shutdown', function () {
+    PageCaches::purgeLater();
+
+    expect(max($GLOBALS['mm_priorities']['shutdown']))->toBeLessThan(0);
 });

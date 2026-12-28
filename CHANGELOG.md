@@ -22,7 +22,7 @@ First release, for WordPress and Joomla. Tested with YOOtheme Pro 5.0.60 on Word
   positions are hidden by default, so no menu, title or link of the closed site shows.
 - Preview at `?yoolab_maintenance_preview=1` for people with the bypass permission, with the mode on or off.
 - Page caches: the served page is never stored. On WordPress the cache is emptied whenever the site closes or opens;
-  tested with WP Super Cache, W3 Total Cache, WP Fastest Cache, Cache Enabler, WP-Optimize, Breeze and Hummingbird.
-  LiteSpeed Cache, WP Rocket and FlyingPress are emptied through the call each plugin publishes. Empty any other cache,
-  or a CDN that stores HTML, yourself.
+  tested with WP Super Cache, W3 Total Cache, WP Fastest Cache, Cache Enabler, WP-Optimize, Breeze, Hummingbird
+  and LiteSpeed Cache. WP Rocket and FlyingPress are emptied through the call each plugin publishes. Empty any other
+  cache, or a CDN that stores HTML, yourself.
 - Notices: admin bar status on WordPress; a back-end warning on both CMSs when the chosen page is missing.

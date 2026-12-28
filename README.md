@@ -49,8 +49,8 @@ restored.
 
 | Cache | |
 |---|---|
-| WP Super Cache, W3 Total Cache, WP Fastest Cache, Cache Enabler, WP-Optimize, Breeze, Hummingbird | emptied automatically, tested with the real plugins |
-| LiteSpeed Cache, WP Rocket, FlyingPress | emptied automatically through the call each plugin publishes, not tested with the real plugin |
+| WP Super Cache, W3 Total Cache, WP Fastest Cache, Cache Enabler, WP-Optimize, Breeze, Hummingbird, LiteSpeed Cache (on OpenLiteSpeed) | emptied automatically, tested with the real plugins |
+| WP Rocket, FlyingPress | emptied automatically through the call each plugin publishes, not tested with the real plugin |
 | Joomla's page cache | never answers while the site is closed |
 | Any other cache plugin, your host's cache, a CDN that stores HTML (for example Cloudflare with a "cache everything" rule) | **empty it yourself** after closing the site |
 

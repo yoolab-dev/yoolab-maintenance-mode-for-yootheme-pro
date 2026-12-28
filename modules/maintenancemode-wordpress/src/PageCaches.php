@@ -15,11 +15,12 @@ final class PageCaches
 {
     /**
      * At shutdown, once the change is stored: a purge before that could be refilled with the old state by a
-     * request in between.
+     * request in between. First at shutdown: LiteSpeed Cache sends the purge as a response header at priority 0,
+     * and a later purge waits for the next request that reaches PHP, which visitors of stored pages never make.
      */
     public static function purgeLater(): void
     {
-        add_action('shutdown', [self::class, 'purge']);
+        add_action('shutdown', [self::class, 'purge'], PHP_INT_MIN);
     }
 
     /** APIs as published by each plugin; each call only when that plugin is active. */

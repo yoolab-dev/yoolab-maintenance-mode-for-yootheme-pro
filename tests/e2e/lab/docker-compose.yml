@@ -1,8 +1,9 @@
 # Maintenance Mode's own e2e lab: WordPress, Joomla 6 and Joomla 5.4, each with YOOtheme Pro. Local only;
 # every credential here is a throwaway. Start and install with ./setup.sh, remove with
-# `docker compose down -v`. Separate from page-builder/sandbox, so other sessions are not disturbed.
+# `docker compose --profile litespeed down -v`. Separate from page-builder/sandbox, so other sessions are not disturbed.
 #   WordPress http://localhost:8580 · Joomla 6 http://localhost:8590 · Joomla 5.4 http://localhost:8591
 #   (admin / yootheme-local-123)
+#   http://localhost:8585 is the same WordPress behind OpenLiteSpeed; tests/e2e/caches.sh starts it when needed.
 # Gap vs. a real site: fresh installs without content, no HTTPS, one shared database server.
 name: maintenancemode-lab
 
@@ -50,6 +51,27 @@ services:
     ports: ["127.0.0.1:8580:80"]
     environment: *wp-env
     volumes: [wp-html:/var/www/html]
+
+  # The same files and database as `wordpress`: LiteSpeed Cache stores pages only on a LiteSpeed server.
+  litespeed:
+    cpuset: "0-7"
+    image: litespeedtech/openlitespeed:1.9.5-lsphp84@sha256:d2df3d8d1dbcbd74b2b918b28e82bb182dde8fa33143175abcf00092caf01993
+    profiles: [litespeed]
+    depends_on: [wordpress]
+    ports: ["127.0.0.1:8585:80"]
+    environment: *wp-env
+    volumes: [wp-html:/var/www/vhosts/localhost/html]
+    # Its PHP gets only the variables named in the server's configuration; wp-config.php reads these four.
+    entrypoint:
+      - bash
+      - -c
+      - |
+        conf=/usr/local/lsws/conf/httpd_config.conf
+        grep -q WORDPRESS_ "$$conf" || for name in HOST USER PASSWORD NAME; do
+            var="WORDPRESS_DB_$$name"
+            sed -i "/env .*LSAPI_AVOID_FORK/a env $$var=$${!var}" "$$conf"
+        done
+        exec /entrypoint.sh
 
   wp-cli:
     cpuset: "0-7"

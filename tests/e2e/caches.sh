@@ -14,7 +14,12 @@ jar="$(mktemp -d)"
 trap 'rm -rf "$jar"' EXIT
 pass=0 fail=0
 plugins=("$@")
-((${#plugins[@]})) || plugins=(wp-super-cache w3-total-cache wp-fastest-cache cache-enabler wp-optimize breeze hummingbird-performance)
+((${#plugins[@]})) || plugins=(wp-super-cache w3-total-cache wp-fastest-cache cache-enabler wp-optimize breeze hummingbird-performance litespeed-cache)
+
+# LiteSpeed Cache needs its own web server: the same address, answered by the lab's OpenLiteSpeed.
+via=()
+curl() { command curl "${via[@]}" "$@"; }
+litespeed() { docker compose --profile litespeed "$@"; }
 
 wp() { docker compose --profile tools run --rm -T wp-cli wp "$@" 2>/dev/null; }
 web() { docker compose exec -T -u www-data wordpress "$@"; }
@@ -80,15 +85,17 @@ enable() {
         cache-enabler) : ;; # on as soon as it is active
         wp-optimize) wp eval 'WP_Optimize()->get_page_cache()->config->update(["enable_page_caching" => true]); WP_Optimize()->get_page_cache()->enable(true);' ;;
         breeze) : ;;
+        litespeed-cache) wp litespeed-option set cache 1 ;;
         hummingbird-performance) wp eval '\Hummingbird\Core\Utils::get_module("page_cache")->toggle_service(true);' ;;
     esac
 }
 
 clean() { # leftovers a plugin keeps after deactivation
     wp plugin deactivate "$1" --skip-themes >/dev/null || true
-    web sh -c 'rm -rf wp-content/cache wp-content/wphb-cache wp-content/wpo-cache wp-content/advanced-cache.php wp-content/wp-cache-config.php wp-content/w3tc-config wp-content/object-cache.php wp-content/db.php'
+    web sh -c 'rm -rf wp-content/cache wp-content/wphb-cache wp-content/litespeed wp-content/.litespeed_conf.dat wp-content/wpo-cache wp-content/advanced-cache.php wp-content/wp-cache-config.php wp-content/w3tc-config wp-content/object-cache.php wp-content/db.php'
     web sed -i '/WP_CACHE\b/d;/WPCACHEHOME/d' wp-config.php
     web cp .htaccess.e2e .htaccess
+    [[ "$1" != litespeed-cache ]] || litespeed stop litespeed >/dev/null 2>&1
 }
 
 wp plugin install /dist/yoolab-maintenance-mode-for-yootheme-pro-wordpress-0.0.0-dev.zip --force --activate >/dev/null
@@ -98,11 +105,18 @@ web cp .htaccess .htaccess.e2e
 trap 'web cp .htaccess.e2e .htaccess; rm -rf "$jar"' EXIT
 
 for plugin in "${plugins[@]}"; do
+    via=()
+    if [[ "$plugin" == litespeed-cache ]]; then
+        litespeed up -d --wait litespeed >/dev/null 2>&1
+        via=(--connect-to localhost:8580:localhost:8585)
+    fi
     wp plugin is-installed "$plugin" || wp plugin install "$plugin" >/dev/null
     save "{\"enabled\":false,\"page\":$page}"
     title 'Secret one'
     wp plugin activate "$plugin" >/dev/null
     enable "$plugin" >/dev/null || true
+    # OpenLiteSpeed reads .htaccess, where the plugin switches the cache on, only when it starts.
+    [[ "$plugin" != litespeed-cache ]] || litespeed restart litespeed >/dev/null 2>&1
     echo "== $plugin $(wp plugin get "$plugin" --field=version --skip-plugins)"
 
     visit /hello-world/ >/dev/null; sleep 1; visit /hello-world/ >/dev/null
@@ -145,6 +159,7 @@ for plugin in "${plugins[@]}"; do
     clean "$plugin"
 done
 
+via=()
 title 'Hello world!'
 save null
 echo "e2e caches: $pass passed, $fail failed"
