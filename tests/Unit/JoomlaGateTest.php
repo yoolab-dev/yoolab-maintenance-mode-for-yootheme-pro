@@ -3,11 +3,14 @@
 declare(strict_types=1);
 
 use Joomla\CMS\Application\SiteApplication;
+use Joomla\CMS\Event\Content\BeforeDisplayEvent;
 use Joomla\CMS\Event\Module\AfterCleanModuleListEvent;
 use MaintenanceMode\Joomla\Gate;
 use MaintenanceMode\Tests\FakeDatabase;
 use MaintenanceMode\Tests\FakeDispatcher;
 use MaintenanceMode\Tests\FakeInput;
+use MaintenanceMode\Tests\FakeMenu;
+use MaintenanceMode\Tests\FakeParams;
 
 require_once __DIR__ . '/../doubles/joomla.php';
 
@@ -72,3 +75,19 @@ it('hides the modules around the article, unless the owner keeps the header and 
     'kept' => [['show_chrome' => true], ['option' => 'com_content'], ['top', 'navbar', 'sidebar', 'builder-1', 'bottom']],
     'a request that does not get the article' => [[], ['option' => 'com_ajax'], ['top', 'navbar', 'sidebar', 'builder-1', 'bottom']],
 ]);
+
+it('shows nothing of the menu item, page number or neighbours the address belongs to', function () {
+    $input = new FakeInput(['option' => 'com_content', 'view' => 'category', 'id' => '3', 'Itemid' => '7', 'limitstart' => '1', 'print' => '1']);
+    $menu = new FakeMenu((object) ['id' => 7, 'home' => 0, 'query' => []]);
+    $gate = new Gate(new SiteApplication($input, $menu), new FakeDatabase(), new FakeDispatcher());
+    $params = new FakeParams();
+    $gate->hideNavigation(new BeforeDisplayEvent($params));
+    expect($params->values)->toBe([]);
+
+    $gate->handle();
+    $gate->hideNavigation(new BeforeDisplayEvent($params));
+
+    expect(array_filter($input->data))->toEqual(['option' => 'com_content', 'view' => 'article', 'id' => 9, 'format' => 'html'])
+        ->and($menu->active->id)->toBe(101)
+        ->and($params->values)->toBe(['show_item_navigation' => 0]);
+});

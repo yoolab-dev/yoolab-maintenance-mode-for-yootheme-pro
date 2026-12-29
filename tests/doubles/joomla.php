@@ -58,13 +58,25 @@ namespace Joomla\CMS\Event\Module {
     }
 }
 
+namespace Joomla\CMS\Event\Content {
+    final class BeforeDisplayEvent
+    {
+        public function __construct(private object $params) {}
+
+        public function getParams(): object
+        {
+            return $this->params;
+        }
+    }
+}
+
 namespace Joomla\CMS\Application {
     class SiteApplication
     {
         /** @var array<string, string> */
         public array $headers = [];
 
-        public function __construct(private object $input) {}
+        public function __construct(private object $input, private ?object $menu = null) {}
 
         public function getInput(): object
         {
@@ -83,9 +95,19 @@ namespace Joomla\CMS\Application {
             return null;
         }
 
-        public function getMenu(): null
+        public function getMenu(): ?object
         {
-            return null;
+            return $this->menu;
+        }
+
+        public function getLanguage(): object
+        {
+            return new class {
+                public function getTag(): string
+                {
+                    return 'en-GB';
+                }
+            };
         }
 
         public function allowCache(bool $allow): void {}
@@ -132,6 +154,38 @@ namespace MaintenanceMode\Tests {
         private static function clean(mixed $value, \Closure $filter): mixed
         {
             return is_array($value) ? array_map(static fn(mixed $v): mixed => self::clean($v, $filter), $value) : $filter((string) $value);
+        }
+    }
+
+    final class FakeMenu
+    {
+        public function __construct(public object $active) {}
+
+        public function getActive(): object
+        {
+            return $this->active;
+        }
+
+        public function getDefault(string $language = '*'): object
+        {
+            return (object) ['id' => '101', 'home' => 1, 'query' => []];
+        }
+
+        public function setActive(int $id): void
+        {
+            $this->active = (object) ['id' => $id];
+        }
+    }
+
+    /** Joomla's Registry, as far as the gate uses it. */
+    final class FakeParams
+    {
+        /** @var array<string, mixed> */
+        public array $values = [];
+
+        public function set(string $key, mixed $value): mixed
+        {
+            return $this->values[$key] = $value;
         }
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaintenanceMode\Joomla;
 
 use Joomla\CMS\Application\SiteApplication;
+use Joomla\CMS\Event\Content\BeforeDisplayEvent;
 use Joomla\CMS\Event\Module\AfterCleanModuleListEvent;
 use Joomla\Database\DatabaseInterface;
 use Joomla\Event\DispatcherInterface;
@@ -136,11 +137,19 @@ final class Gate
         $article = $settings->page;
         $this->serving = $settings;
         $input = $this->app->getInput();
-        foreach (['task', 'layout', 'tmpl', 'catid', 'controller', 'Itemid'] as $key) {
+        // The article's own page numbers and print view too: a page it does not have is an error, not the article.
+        foreach (['task', 'layout', 'tmpl', 'catid', 'controller', 'Itemid', 'limitstart', 'start', 'limit', 'showall', 'print'] as $key) {
             $input->set($key, null);
         }
         foreach (['option' => 'com_content', 'view' => 'article', 'id' => $article, 'format' => 'html'] as $key => $value) {
             $input->set($key, $value);
+        }
+
+        // Joomla prints the heading, title and description of the menu item an address belongs to: use the home page's.
+        $menu = $this->app->getMenu();
+        $home = $menu?->getDefault($this->app->getLanguage()->getTag());
+        if ($home !== null) {
+            $menu->setActive((int) $home->id);
         }
 
         // For this request only: otherwise the application would swap the template file for offline.php.
@@ -186,6 +195,14 @@ final class Gate
         }
         app(View::class)->addLoader(static fn(): string => '', '~theme/templates/header');
         app(Config::class)->set('~theme.footer.content', null);
+    }
+
+    /** `onContentBeforeDisplay`, before Joomla's own plugin adds them: links to the previous and next hidden article. */
+    public function hideNavigation(BeforeDisplayEvent $event): void
+    {
+        if ($this->serving !== null) {
+            $event->getParams()->set('show_item_navigation', 0);
+        }
     }
 
     /**
