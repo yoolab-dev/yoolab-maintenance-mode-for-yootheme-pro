@@ -3,7 +3,7 @@
 Shows visitors a maintenance or coming-soon page designed in the YOOtheme Pro builder, on WordPress and
 Joomla, while people with permission keep seeing the real site. Open source (MIT).
 
-**Status:** first release, 0.1.0. Tested with YOOtheme Pro 5.0.60 on WordPress 7.2, Joomla 6.2.2 and Joomla 5.4.12.
+**Status:** 0.1.1. Tested with YOOtheme Pro 5.0.60 on WordPress 7.2, Joomla 6.2.2 and Joomla 5.4.12.
 
 YOOtheme and YOOtheme Pro are trademarks of YOOtheme GmbH. This project is not affiliated with them;
 it only uses YOOtheme Pro's public extension points and ships no YOOtheme code.
@@ -70,7 +70,8 @@ them start dropping pages, which is why a site that is not launched yet uses com
 
 In both modes every front-end address shows the chosen page, and other content cannot be read through
 the APIs: REST, `admin-ajax.php` and Joomla's `com_ajax` answer 503 unless the request is on the
-allow-list below. The administrator, signing in, `robots.txt` and the favicon are never touched.
+allow-list below. Sitemaps, feeds and WooCommerce's `?wc-ajax=` addresses give the page as well, and comments on hidden posts are
+refused. The administrator, signing in, `robots.txt` and the favicon are never touched.
 
 **Who sees the real site:** on WordPress, users with the `yoolab_maintenance_bypass` capability (granted to
 Administrator and Editor on activation; give it to other roles with any role editor) or `manage_options`.
@@ -90,8 +91,8 @@ and a warning is written to the PHP error log (at most once an hour).
 | WordPress | `?wc-api=…`, only while WooCommerce is active | WooCommerce payment notifications: blocking them would lose paid orders |
 | Joomla | `index.php?option=com_ajax&p=…`, without `module`, `plugin` or `template` | YOOtheme's routes (same as above) |
 
-Payment gateways that notify through the REST API instead of `wc-api` must be added by the site's
-developer.
+Payment gateways that notify through the REST API or `?wc-ajax=` instead of `wc-api` must be added by the site's
+developer (for `wc-ajax`: channel `page`, param `wc-ajax`).
 
 ### Adding requests (developers)
 
