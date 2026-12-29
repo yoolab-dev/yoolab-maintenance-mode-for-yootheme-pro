@@ -28,6 +28,24 @@ namespace {
         public string $request = '';
     }
 
+    class WP_REST_Request
+    {
+        public function get_route(): string
+        {
+            return '/wp/v2/posts';
+        }
+    }
+
+    class WP_Error
+    {
+        public function __construct(public string $code = '', public string $message = '', public mixed $data = '') {}
+    }
+
+    function __(string $text, string $domain = 'default'): string
+    {
+        return $text;
+    }
+
     class WP_Post
     {
         public int $ID = 9;

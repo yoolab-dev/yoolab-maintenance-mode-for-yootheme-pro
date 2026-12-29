@@ -141,6 +141,11 @@ it('stays closed when another plugin changes the query after the gate', function
     expect($wp->query_vars)->toBe(['page_id' => 9]);
 });
 
+it('refuses REST, also when a plugin has an answer ready', function (mixed $ready) {
+    expect(closedGate()->onRestPreDispatch($ready, null, new WP_REST_Request()))->toBeInstanceOf(WP_Error::class)
+        ->and(closedGate(false)->onRestPreDispatch($ready, null, new WP_REST_Request()))->toBe($ready);
+})->with([[null], [['title' => 'stored while the site was open']]]);
+
 it('refuses comments on hidden posts', function () {
     expect(fn() => closedGate()->onComment(1))->toThrow(RuntimeException::class, 'closed', 503);
 

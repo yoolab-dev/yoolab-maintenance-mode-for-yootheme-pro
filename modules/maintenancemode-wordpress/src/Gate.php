@@ -53,7 +53,8 @@ final class Gate
         add_action('parse_request', [$this, 'onParsedRequest'], PHP_INT_MAX);
         // Fires on admin-ajax.php before every wp_ajax_* handler.
         add_action('admin_init', [$this, 'onAdminInit'], 0);
-        add_filter('rest_pre_dispatch', [$this, 'onRestPreDispatch'], 10, 3);
+        // Last: a plugin that keeps REST answers may hand one out here, stored while the site was open.
+        add_filter('rest_pre_dispatch', [$this, 'onRestPreDispatch'], PHP_INT_MAX, 3);
         add_action('pre_comment_on_post', [$this, 'onComment']);
         add_filter('xmlrpc_methods', [$this, 'onXmlrpcMethods']);
         add_action('admin_notices', [$this, 'onAdminNotices']);
@@ -206,10 +207,6 @@ final class Gate
      */
     public function onRestPreDispatch(mixed $result, mixed $server, \WP_REST_Request $request): mixed
     {
-        if ($result !== null) {
-            return $result;
-        }
-
         $decision = $this->decide(new Request(Channel::Api, ['rest_route' => $request->get_route()]));
         if ($decision->outcome !== Outcome::Refuse) {
             return $result;
