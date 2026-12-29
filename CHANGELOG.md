@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.1.1] - unreleased
+## [0.1.1] - 2026-12-29
 
 ### Security
 
