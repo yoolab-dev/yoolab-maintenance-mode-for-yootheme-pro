@@ -102,6 +102,8 @@ namespace Joomla\CMS\Menu {
     class MenuItem
     {
         /** @var int|string */
+        public $id = 0;
+        /** @var int|string */
         public $home = 0;
         /** @var array<string, mixed> */
         public $query = [];
@@ -110,6 +112,8 @@ namespace Joomla\CMS\Menu {
     class AbstractMenu
     {
         public function getActive(): ?MenuItem {}
+        public function getDefault(string $language = '*'): ?MenuItem {}
+        public function setActive(int $id): ?MenuItem {}
     }
 }
 
@@ -126,6 +130,7 @@ namespace Joomla\CMS\Application {
         public function setHeader(string $name, string $value, bool $replace = false): static {}
         public function sendHeaders(): static {}
         public function close(int $code = 0): never {}
+        public function getLanguage(): \Joomla\CMS\Language\Language {}
         /** @param array<string, mixed> $options */
         public function getMenu(?string $name = null, array $options = []): ?\Joomla\CMS\Menu\AbstractMenu {}
     }
@@ -146,6 +151,27 @@ namespace Joomla\CMS\Plugin {
     class PluginHelper
     {
         public static function getPlugin(string $type, ?string $plugin = null): mixed {}
+    }
+}
+
+namespace Joomla\Registry {
+    class Registry
+    {
+        public function set(string $path, mixed $value): mixed {}
+    }
+}
+
+namespace Joomla\CMS\Language {
+    class Language
+    {
+        public function getTag(): string {}
+    }
+}
+
+namespace Joomla\CMS\Event\Content {
+    class BeforeDisplayEvent extends \Joomla\Event\Event
+    {
+        public function getParams(): \Joomla\Registry\Registry {}
     }
 }
 

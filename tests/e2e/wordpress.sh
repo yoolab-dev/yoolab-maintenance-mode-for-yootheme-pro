@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# End-to-end checks on the lab's WordPress (tests/e2e/lab, http://localhost:8580): installs the built zip,
+# End-to-end checks on the lab's WordPress (tests/e2e/lab, http://localhost:8860): installs the built zip,
 # then asserts status, headers and body for every door, in both modes. Needs `bin/build.sh` first.
 #
 # Usage: tests/e2e/wordpress.sh
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/lab"
 
-base=http://localhost:8580
+base=http://localhost:8860
 zip=yoolab-maintenance-mode-for-yootheme-pro-wordpress-0.0.0-dev.zip
 jar="$(mktemp -d)"
 trap 'rm -rf "$jar"' EXIT
 pass=0 fail=0
 
-wp() { docker compose --profile tools run --rm -T wp-cli wp "$@" 2>/dev/null; }
+wp() { ./compose.sh run --rm -T wp-cli php -d memory_limit=512M /usr/local/bin/wp "$@" 2>/dev/null; }
 
 # set_config <json|null> [key]: writes a YOOtheme theme config key, yoolab_maintenance by default (null removes it).
 set_config() {
@@ -41,12 +41,12 @@ login() { # <user> <password>: cookie jar file for that user
 }
 
 # check <name> <url> <expected status> [grep for headers+body]... ; COOKIES=<file> to send a session,
-# AUTH=<user:application-password> for REST (cookies alone are not a REST login without a nonce)
+# AUTH=<user:application-password> for REST (cookies alone are not a REST login without a nonce), POST=<body>
 check() {
     local name="$1" url="$2" want="$3"
     shift 3
     local out status
-    out="$(curl -s -g -i ${COOKIES:+-b "$COOKIES"} ${AUTH:+-u "$AUTH"} "$base$url")"
+    out="$(curl -s -g -i ${COOKIES:+-b "$COOKIES"} ${AUTH:+-u "$AUTH"} ${POST:+-d "$POST"} "$base$url" | tr -d '\0')"
     status="$(head -1 <<<"$out" | awk '{print $2}')"
     local ok=1
     [[ "$status" == "$want" ]] || ok=0
@@ -133,10 +133,50 @@ check "robots.txt asked with the sitemap: robots.txt only" '/?sitemap=posts&site
 # 128 MB, so it is switched off without loading either.
 wp plugin is-installed woocommerce || wp plugin install woocommerce >/dev/null
 wp plugin activate woocommerce >/dev/null
+product="$(wp post list --post_type=product --name=mm-e2e-shirt --field=ID --format=ids)"
+if [[ -z "$product" ]]; then
+    # shellcheck disable=SC2016 # PHP code: its variables are not the shell's
+    product="$(wp eval '
+        $size = new WC_Product_Attribute(); $size->set_name("Size"); $size->set_options(["S"]); $size->set_variation(true); $size->set_visible(true);
+        $shirt = new WC_Product_Variable(); $shirt->set_name("MM-E2E shirt"); $shirt->set_slug("mm-e2e-shirt"); $shirt->set_attributes([$size]); $id = $shirt->save();
+        $small = new WC_Product_Variation(); $small->set_parent_id($id); $small->set_attributes(["size" => "S"]); $small->set_regular_price("77"); $small->set_description("MM-E2E hidden variation"); $small->save();
+        echo $id;')"
+fi
+POST="product_id=$product&attribute_size=S" check "WooCommerce: product data through wc-ajax refused" '/?wc-ajax=get_variation' 503 'MM-E2E builder page' '!hidden variation'
 check "WooCommerce: wc-api reaches it (its own answer to an unknown gateway)" '/?wc-api=test_gateway' 400 '^-1' '!MM-E2E builder'
 check "WooCommerce: empty wc-api does not open a page" '/hello-world/?wc-api=0' 503 'MM-E2E builder page' '!Hello world'
 check "WooCommerce: REST and shop stay closed" '/?post_type=product' 503 'MM-E2E builder page'
 wp plugin deactivate woocommerce --skip-plugins --skip-themes >/dev/null
+# What WooCommerce before 9.9 does with ?wc-ajax=%20, and any plugin that calls a page address an AJAX request.
+wp eval '@mkdir(WP_CONTENT_DIR . "/mu-plugins"); file_put_contents(WP_CONTENT_DIR . "/mu-plugins/mm-e2e-ajax.php", "<?php if (isset(\$_GET[\"mm-ajax\"])) { define(\"DOING_AJAX\", true); }");'
+sleep 3
+check "a page another plugin calls an AJAX request stays hidden" '/hello-world/?mm-ajax=1' 503 'MM-E2E builder page' '!Hello world'
+wp eval 'unlink(WP_CONTENT_DIR . "/mu-plugins/mm-e2e-ajax.php");'
+for seo in all-in-one-seo-pack autodescription; do
+    wp plugin is-installed "$seo" || wp plugin install "$seo" >/dev/null
+    wp plugin activate "$seo" >/dev/null
+    for path in /sitemap.xml /post-sitemap.xml /sitemap.rss; do
+        check "$seo: $path closed" "$path" 503 'MM-E2E builder page' '!hello-world'
+        for query in robots=1 favicon=1 yootheme=x; do check "$seo: $path?$query names no address" "$path?$query" "$(case $query in robots=1) echo 200 ;; favicon=1) echo 302 ;; *) echo 404 ;; esac)" '!hello-world'; done
+    done
+    wp plugin deactivate "$seo" --skip-themes >/dev/null
+done
+POST='comment_post_ID=1&author=mm&email=mm@example.test&comment=mm-e2e' check "comment on a hidden post refused, its address not named" /wp-comments-post.php 503 '!hello-world' 'retry-after: 1800'
+for method in pingback.ping pingback.extensions.getPingbacks mt.getTrackbackPings; do
+    POST="<methodCall><methodName>$method</methodName><params><param><value><int>1</int></value></param></params></methodCall>" check "XML-RPC $method refused" /xmlrpc.php 200 'requested method .* does not exist'
+done
+# An image nobody has asked for yet: YOOtheme makes it on its own route while the site is closed.
+image="$(wp post list --post_type=page --title='MM-E2E image' --post_status=private --field=ID --format=ids)"
+if [[ -z "$image" ]]; then
+    ./compose.sh exec -T -u www-data wordpress cp wp-includes/images/w-logo-gray-white-bg.png wp-content/uploads/mm-e2e.png
+    image="$(wp post create --post_type=page --post_status=private --post_title='MM-E2E image' --porcelain \
+        --post_content='<!-- {"type":"layout","children":[{"type":"section","children":[{"type":"row","children":[{"type":"column","children":[{"type":"image","props":{"image":"wp-content/uploads/mm-e2e.png","image_width":"33"}}]}]}]}]} -->')"
+fi
+./compose.sh exec -T wordpress sh -c 'rm -rf wp-content/uploads/yootheme/cache wp-content/themes/yootheme/cache'
+set_config "{\"enabled\":true,\"mode\":\"maintenance\",\"page\":$image,\"retry_after\":1800}"
+source_url="$(curl -s "$base/" | grep -oE '(src|srcset)="[^" ]*mm-e2e[^" ]*' | head -1 | sed 's/^[a-z]*="//;s/&amp;/\&/g;s/&#038;/\&/g')"
+check "image of the page, made while closed ($source_url)" "${source_url#"$base"}" 200 'content-type: image/'
+set_config "{\"enabled\":true,\"mode\":\"maintenance\",\"page\":$page,\"retry_after\":1800}"
 check "robots.txt passes" /robots.txt 200 'user-agent'
 check "login passes" /wp-login.php 200 'user_login'
 COOKIES="$subscriber" check "subscriber gets the page" / 503 'MM-E2E builder page'

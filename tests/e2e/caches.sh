@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/lab"
 
-base=http://localhost:8580
+base=http://localhost:8860
 jar="$(mktemp -d)"
 trap 'rm -rf "$jar"' EXIT
 pass=0 fail=0
@@ -19,10 +19,10 @@ plugins=("$@")
 # LiteSpeed Cache needs its own web server: the same address, answered by the lab's OpenLiteSpeed.
 via=()
 curl() { command curl "${via[@]}" "$@"; }
-litespeed() { docker compose --profile litespeed "$@"; }
+litespeed() { ./compose.sh --profile litespeed "$@"; }
 
-wp() { docker compose --profile tools run --rm -T wp-cli wp "$@" 2>/dev/null; }
-web() { docker compose exec -T -u www-data wordpress "$@"; }
+wp() { ./compose.sh run --rm -T wp-cli php -d memory_limit=512M /usr/local/bin/wp "$@" 2>/dev/null; }
+web() { ./compose.sh exec -T -u www-data wordpress "$@"; }
 result() { if [[ "$1" == 1 ]]; then pass=$((pass + 1)); echo "PASS $2"; else fail=$((fail + 1)); echo "FAIL $2"; fi; }
 
 # visit <path> [curl options]: what a browser would get (some caches skip requests without a browser's headers)
@@ -108,7 +108,7 @@ for plugin in "${plugins[@]}"; do
     via=()
     if [[ "$plugin" == litespeed-cache ]]; then
         litespeed up -d --wait litespeed >/dev/null 2>&1
-        via=(--connect-to localhost:8580:localhost:8585)
+        via=(--connect-to localhost:8860:localhost:8865)
     fi
     wp plugin is-installed "$plugin" || wp plugin install "$plugin" >/dev/null
     save "{\"enabled\":false,\"page\":$page}"

@@ -28,6 +28,24 @@ namespace {
         public string $request = '';
     }
 
+    class WP_REST_Request
+    {
+        public function get_route(): string
+        {
+            return '/wp/v2/posts';
+        }
+    }
+
+    class WP_Error
+    {
+        public function __construct(public string $code = '', public string $message = '', public mixed $data = '') {}
+    }
+
+    function __(string $text, string $domain = 'default'): string
+    {
+        return $text;
+    }
+
     class WP_Post
     {
         public int $ID = 9;
@@ -57,7 +75,28 @@ namespace {
 
     function wp_doing_ajax(): bool
     {
-        return false;
+        return $GLOBALS['mm_doing_ajax'] ?? false;
+    }
+
+    function home_url(string $path = ''): string
+    {
+        return 'https://example.test/blog' . $path;
+    }
+
+    function esc_html__(string $text, string $domain = 'default'): string
+    {
+        return $text;
+    }
+
+    /** @param array<string, mixed> $args */
+    function wp_die(string $message = '', string $title = '', array $args = []): never
+    {
+        throw new RuntimeException($message, $args['response'] ?? 500);
+    }
+
+    function sanitize_text_field(string $text): string
+    {
+        return trim(strip_tags($text));
     }
 
     function add_action(string $hook, mixed $callback, int $priority = 10, int $args = 1): bool

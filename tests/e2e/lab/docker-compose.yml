@@ -1,14 +1,13 @@
 # Maintenance Mode's own e2e lab: WordPress, Joomla 6 and Joomla 5.4, each with YOOtheme Pro. Local only;
 # every credential here is a throwaway. Start and install with ./setup.sh, remove with
-# `docker compose --profile litespeed down -v`. Separate from page-builder/sandbox, so other sessions are not disturbed.
-#   WordPress http://localhost:8580 · Joomla 6 http://localhost:8590 · Joomla 5.4 http://localhost:8591
+# `./compose.sh --profile litespeed down -v`. Separate from page-builder/sandbox, so other sessions are not disturbed.
+#   WordPress http://localhost:8860 · Joomla 6 http://localhost:8861 · Joomla 5.4 http://localhost:8862
 #   (admin / yootheme-local-123)
-#   http://localhost:8585 is the same WordPress behind OpenLiteSpeed; tests/e2e/caches.sh starts it when needed.
+#   http://localhost:8865 is the same WordPress behind OpenLiteSpeed; tests/e2e/caches.sh starts it when needed.
 # Gap vs. a real site: fresh installs without content, no HTTPS, one shared database server.
-name: maintenancemode-lab
+name: maintenancemode-hardening-lab
 
 x-joomla: &joomla
-  cpuset: "0-7"
   depends_on:
     db: { condition: service_healthy }
 
@@ -32,7 +31,6 @@ x-wp-env: &wp-env
 
 services:
   db:
-    cpuset: "0-7"
     image: mariadb:lts@sha256:b34e1f2b9d369e43e98f3345357ad009bbbe05ccba97c83f1ee616b6f614d021
     environment:
       MARIADB_ROOT_PASSWORD: lab-local
@@ -44,21 +42,19 @@ services:
       retries: 40
 
   wordpress:
-    cpuset: "0-7"
     image: wordpress:7.2.0-php8.4-apache@sha256:c81b13da3c29dd72bc8d54f989239b1d6c39b8bcf9901c3de08b0f159bdc973e
     depends_on:
       db: { condition: service_healthy }
-    ports: ["127.0.0.1:8580:80"]
+    ports: ["127.0.0.1:8860:80"]
     environment: *wp-env
     volumes: [wp-html:/var/www/html]
 
   # The same files and database as `wordpress`: LiteSpeed Cache stores pages only on a LiteSpeed server.
   litespeed:
-    cpuset: "0-7"
     image: litespeedtech/openlitespeed:1.9.5-lsphp84@sha256:d2df3d8d1dbcbd74b2b918b28e82bb182dde8fa33143175abcf00092caf01993
     profiles: [litespeed]
     depends_on: [wordpress]
-    ports: ["127.0.0.1:8585:80"]
+    ports: ["127.0.0.1:8865:80"]
     environment: *wp-env
     volumes: [wp-html:/var/www/vhosts/localhost/html]
     # Its PHP gets only the variables named in the server's configuration; wp-config.php reads these four.
@@ -74,7 +70,6 @@ services:
         exec /entrypoint.sh
 
   wp-cli:
-    cpuset: "0-7"
     image: wordpress:cli-php8.4@sha256:7da175c88b14338ff0ca9ae97171681b4c6254bec45a0c74fc8e939381835165
     profiles: [tools]
     user: "33:33"
@@ -82,13 +77,13 @@ services:
     environment: *wp-env
     volumes:
       - wp-html:/var/www/html
-      - ../../../../yootheme/yootheme_wp_${YOOTHEME_VERSION:-5.0.60}.zip:/pkg/yootheme_wp.zip:ro
+      - ${YOOTHEME_ZIPS:?use compose.sh}/yootheme_wp_${YOOTHEME_VERSION:-5.0.60}.zip:/pkg/yootheme_wp.zip:ro
       - ../../../dist:/dist:ro
 
   joomla:
     <<: *joomla
     image: joomla:latest@sha256:3cf32db257d49ed3927a11964468022c1a2a6107c1a22cd404bd409895a82e7b # 6.2.2, PHP 8.4
-    ports: ["127.0.0.1:8590:80"]
+    ports: ["127.0.0.1:8861:80"]
     environment: { <<: *joomla-env, JOOMLA_DB_NAME: joomla6 }
     volumes: [j6-html:/var/www/html]
 
@@ -96,7 +91,7 @@ services:
     <<: *joomla
     # PHP 8.3 on purpose: the plugin's minimum, tested at runtime here.
     image: joomla:5.4.12-php8.3-apache@sha256:2445d6dd7044d6a84f42378cd20898e6e5f1ff0e6c929280ce67d4a3897d0284
-    ports: ["127.0.0.1:8591:80"]
+    ports: ["127.0.0.1:8862:80"]
     environment: { <<: *joomla-env, JOOMLA_DB_NAME: joomla54 }
     volumes: [j54-html:/var/www/html]
 

@@ -17,12 +17,13 @@ Only the latest release gets security fixes. Update before you report, if you ca
 ## Scope notes
 
 - **What the plugin promises:** while the mode is on, a visitor without the bypass sees only the chosen
-  page. A way to read other content (a front-end address, REST, `admin-ajax.php`, `com_ajax`) without the
+  page. A way to read other content (a front-end address, REST, `admin-ajax.php`, `wc-ajax`, `com_ajax`) without the
   bypass is in scope.
 - **Allowed on purpose:** YOOtheme's own routes (they check their own permissions; a public YOOtheme route
   is YOOtheme's scope), WooCommerce `wc-api` notifications while WooCommerce is active, and whatever a site's
-  developer adds through the documented filter/event. `xmlrpc.php` is not handled; its methods require credentials, except
-  pingbacks.
+  developer adds through the documented filter/event. On `xmlrpc.php` the methods that ask for no password about
+  posts are switched off; the others require credentials. `wp-admin/admin-post.php` belongs to the administrator and is not handled:
+  what another plugin offers visitors there stays reachable.
 - **Bypass:** WordPress capability `yoolab_maintenance_bypass` or `manage_options`; Joomla `core.login.offline`.
 - **Preview:** `?yoolab_maintenance_preview=1` shows the chosen page only to people who already have the
   bypass (they can see the real site anyway); for everyone else the parameter is ignored.

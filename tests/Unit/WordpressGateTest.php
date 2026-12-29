@@ -22,14 +22,21 @@ function gateWp(array $vars, bool $enabled = true): array
     $wp->request = isset($vars['name']) ? (string) $vars['name'] : '';
     $_GET = array_diff_key($vars, ['name' => true, 'error' => true]);
 
-    (new Gate(new Config(['~theme.' . Settings::KEY => ['enabled' => $enabled, 'page' => 9]])))->onParseRequest($wp);
+    $gate = closedGate($enabled);
+    $gate->onParseRequest($wp);
+    $gate->onParsedRequest($wp);
 
     return $wp->query_vars;
 }
 
+function closedGate(bool $enabled = true): Gate
+{
+    return new Gate(new Config(['~theme.' . Settings::KEY => ['enabled' => $enabled, 'page' => 9]]));
+}
+
 afterEach(function () {
     $_GET = [];
-    unset($GLOBALS['mm_capabilities'], $GLOBALS['mm_actions'], $GLOBALS['mm_priorities'], $GLOBALS['mm_done']);
+    unset($_SERVER['REQUEST_URI'], $GLOBALS['mm_doing_ajax'], $GLOBALS['mm_capabilities'], $GLOBALS['mm_actions'], $GLOBALS['mm_priorities'], $GLOBALS['mm_done']);
 });
 
 it('closes a page whose address carries a parameter nothing answers', function (array $extra) {
@@ -55,7 +62,7 @@ it('closes a page that asks for wc-api in the query string only', function () {
     $_GET['wc-api'] = '1';
     $wp = new WP();
     $wp->query_vars = ['name' => 'secret-launch'];
-    (new Gate(new Config(['~theme.' . Settings::KEY => ['enabled' => true, 'page' => 9]])))->onParseRequest($wp);
+    closedGate()->onParseRequest($wp);
 
     expect($wp->query_vars)->toBe(['page_id' => 9]);
 });
@@ -88,6 +95,71 @@ it('lets a WooCommerce notification through once WooCommerce is loaded', functio
     expect(gateWp(['wc-api' => 'wc_gateway']))->toBe(['wc-api' => 'wc_gateway'])
         ->and(gateWp(['name' => 'secret-launch', 'wc-api' => '0']))->toBe(['page_id' => 9])
         ->and(gateWp(['name' => 'secret-launch', 'wc-api' => '']))->toBe(['page_id' => 9]);
+});
+
+it('stays closed when a plugin calls a front-end address an AJAX request', function () {
+    $GLOBALS['mm_doing_ajax'] = true;
+
+    expect(gateWp(['name' => 'secret-launch', 'wc-ajax' => ' ']))->toBe(['page_id' => 9]);
+});
+
+it('takes the address away from plugins that answer it themselves', function (array $vars, string $before, string $after) {
+    $_SERVER['REQUEST_URI'] = $before;
+    gateWp($vars);
+
+    expect($_SERVER['REQUEST_URI'])->toBe($after);
+})->with([
+    'a sitemap' => [['name' => 'sitemap'], '/blog/sitemap.xml', '/blog/'],
+    'the query string stays, forms use it' => [['name' => 'x'], '/blog/x/?utm_source=a', '/blog/?utm_source=a'],
+    'a sitemap and robots.txt' => [['robots' => '1'], '/blog/sitemap.xml?robots=1', '/blog/?robots=1'],
+    'a sitemap and a YOOtheme route' => [['yootheme' => 'x'], '/blog/sitemap.xml?yootheme=x', '/blog/?yootheme=x'],
+]);
+
+it('keeps the address while the site is open or for people with the bypass', function () {
+    $_SERVER['REQUEST_URI'] = '/blog/sitemap.xml';
+    gateWp(['name' => 'sitemap'], enabled: false);
+    $GLOBALS['mm_capabilities'] = ['manage_options'];
+    gateWp(['name' => 'sitemap']);
+
+    expect($_SERVER['REQUEST_URI'])->toBe('/blog/sitemap.xml');
+});
+
+it('closes WooCommerce\'s own AJAX address', function () {
+    class_exists('WooCommerce', false) || class_alias(stdClass::class, 'WooCommerce');
+
+    expect(gateWp(['wc-ajax' => 'get_variation']))->toBe(['page_id' => 9])
+        ->and($_GET)->toBe([]);
+});
+
+it('stays closed when another plugin changes the query after the gate', function () {
+    $wp = new WP();
+    $gate = closedGate();
+    $gate->onParseRequest($wp);
+    $wp->query_vars = ['name' => 'secret-launch'];
+    $gate->onParsedRequest($wp);
+
+    expect($wp->query_vars)->toBe(['page_id' => 9]);
+});
+
+it('refuses REST, also when a plugin has an answer ready', function (mixed $ready) {
+    expect(closedGate()->onRestPreDispatch($ready, null, new WP_REST_Request()))->toBeInstanceOf(WP_Error::class)
+        ->and(closedGate(false)->onRestPreDispatch($ready, null, new WP_REST_Request()))->toBe($ready);
+})->with([[null], [['title' => 'stored while the site was open']]]);
+
+it('refuses comments on hidden posts', function () {
+    expect(fn() => closedGate()->onComment(1))->toThrow(RuntimeException::class, 'closed', 503);
+
+    closedGate()->onComment(9);
+    closedGate(false)->onComment(1);
+    $GLOBALS['mm_capabilities'] = ['manage_options'];
+    closedGate()->onComment(1);
+});
+
+it('leaves out the XML-RPC methods that ask for no password', function () {
+    $methods = ['wp.getPosts' => 'a', 'pingback.ping' => 'b', 'pingback.extensions.getPingbacks' => 'c', 'mt.getTrackbackPings' => 'd'];
+
+    expect(closedGate()->onXmlrpcMethods($methods))->toBe(['wp.getPosts' => 'a'])
+        ->and(closedGate(false)->onXmlrpcMethods($methods))->toBe($methods);
 });
 
 it('empties the page caches when the chosen page comes back or goes', function (string $new, string $old, int $id, bool $enabled, bool $purges) {
