@@ -2,20 +2,20 @@
 # End-to-end checks on one of the lab's Joomla sites (tests/e2e/lab): installs the built zip, then asserts
 # status, headers and body for every door, in both modes. Needs `bin/build.sh` first.
 #
-# Usage: tests/e2e/joomla.sh [joomla 8590 joomla6 | joomla54 8591 joomla54]   (default: Joomla 6)
+# Usage: tests/e2e/joomla.sh [joomla 8861 joomla6 | joomla54 8862 joomla54]   (default: Joomla 6)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/lab"
 
-service="${1:-joomla}" port="${2:-8590}" database="${3:-joomla6}"
+service="${1:-joomla}" port="${2:-8861}" database="${3:-joomla6}"
 base="http://localhost:$port"
 zip=yoolab-maintenance-mode-for-yootheme-pro-joomla-0.0.0-dev.zip
 jar="$(mktemp -d)"
 trap 'rm -rf "$jar"' EXIT
 pass=0 fail=0
 
-sql() { docker compose exec -T db mariadb -uroot -plab-local "$database" -N -e "$1"; }
-cli() { docker compose exec -T -u www-data "$service" php cli/joomla.php "$@" -n; }
-prefix="$(docker compose exec -T "$service" php -r 'include "configuration.php"; echo (new JConfig)->dbprefix;')"
+sql() { ./compose.sh exec -T db mariadb -uroot -plab-local "$database" -N -e "$1"; }
+cli() { ./compose.sh exec -T -u www-data "$service" php cli/joomla.php "$@" -n; }
+prefix="$(./compose.sh exec -T "$service" php -r 'include "configuration.php"; echo (new JConfig)->dbprefix;')"
 t() { echo "${prefix}$1"; }
 
 # offline <on|off>: Joomla's own switch. configuration.php is cached by OPcache: wait for it to expire.
@@ -92,10 +92,10 @@ check() { # <name> <url> <expected status> [patterns, !negated]... ; COOKIES=<fi
     if ((ok)); then pass=$((pass + 1)); echo "PASS $name"; else fail=$((fail + 1)); echo "FAIL $name (status $status, want $want; patterns: $*)"; fi
 }
 
-docker compose cp "../../../dist/$zip" "$service:/var/www/html/tmp/mm.zip" 2>/dev/null
-docker compose exec -T "$service" chown www-data:www-data tmp/mm.zip
+./compose.sh cp "../../../dist/$zip" "$service:/var/www/html/tmp/mm.zip" 2>/dev/null
+./compose.sh exec -T "$service" chown www-data:www-data tmp/mm.zip
 cli extension:install --path=tmp/mm.zip >/dev/null
-docker compose exec -T "$service" rm -f tmp/mm.zip
+./compose.sh exec -T "$service" rm -f tmp/mm.zip
 sql "UPDATE $(t extensions) SET enabled = 1 WHERE type = 'plugin' AND folder = 'system' AND element = 'maintenancemode'"
 echo "site: $(cli --version | tr -d '\n'), plugin enabled: $(sql "SELECT enabled FROM $(t extensions) WHERE element = 'maintenancemode'")"
 
@@ -139,6 +139,20 @@ check "home: article, 503, Retry-After, noindex" /index.php 503 'MM-E2E builder 
 check "header, toolbar and footer hidden by default" /index.php 503 'MM-E2E builder article' '!tm-toolbar' '!tm-header' '!MM-E2E footer'
 check "other article: replaced" "/index.php?option=com_content&view=article&id=$other" 503 'MM-E2E builder article' '!MM-E2E other article'
 check "other article as JSON: replaced" "/index.php?option=com_content&view=article&id=$other&format=json" 503 'MM-E2E builder article' '!MM-E2E other article'
+# A menu item for a hidden article, with its own heading and description.
+sql "DELETE FROM $(t menu) WHERE alias = 'mm-e2e-secret'"
+sql "INSERT INTO $(t menu) (menutype, title, alias, path, link, type, published, parent_id, level, component_id, access, img, params, lft, rgt, home, language, client_id, template_style_id, note)
+     SELECT 'mainmenu', 'MM-E2E secret menu', 'mm-e2e-secret', 'mm-e2e-secret', 'index.php?option=com_content&view=article&id=$other', 'component', 1, 1, 1, component_id, 1, '',
+     '{\"show_page_heading\":\"1\",\"page_heading\":\"MM-E2E secret heading\",\"menu-meta_description\":\"MM-E2E secret description\",\"page_title\":\"MM-E2E secret title\"}', 900, 901, 0, '*', 0, 0, '' FROM $(t menu) WHERE home = 1 AND client_id = 0 LIMIT 1"
+check "address of a hidden menu item: nothing of that item" "/index.php/mm-e2e-secret" 503 'MM-E2E builder article' '!MM-E2E secret'
+check "no links to the previous and next hidden article" /index.php 503 'MM-E2E builder article' '!uk-pagination-' '!mm-e2e-other'
+check "a page number the article does not have" "/index.php/mm-e2e-secret?limitstart=1" 503 'MM-E2E builder article'
+set_config true site.breadcrumbs
+set_config "{\"mode\":\"maintenance\",\"page\":$other,\"retry_after\":1800}"
+check "breadcrumbs name no hidden menu item" "/index.php/mm-e2e-secret" 503 'MM-E2E other article' '!MM-E2E secret'
+set_config null site.breadcrumbs
+sql "DELETE FROM $(t menu) WHERE alias = 'mm-e2e-secret'"
+set_config "{\"mode\":\"maintenance\",\"page\":$page,\"retry_after\":1800}"
 check "tmpl=component: replaced" "/index.php?option=com_content&view=article&id=$other&tmpl=component" 503 'MM-E2E builder article'
 check "search: replaced" "/index.php?option=com_finder&view=search&q=other" 503 'MM-E2E builder article'
 check "com_ajax (other plugin) refused" "/index.php?option=com_ajax&plugin=foo&group=system&format=json" 503 'yoolab_maintenance' 'retry-after: 1800'
@@ -178,7 +192,7 @@ check "closed again: still the article" /index.php 503 'MM-E2E builder article'
 offline off
 check "reopened: the real page, the article was never cached" /index.php 200 '!MM-E2E builder'
 sql "UPDATE $(t extensions) SET enabled = 0 WHERE type = 'plugin' AND folder = 'system' AND element = 'cache'"
-docker compose exec -T "$service" sh -c 'rm -rf cache/page' >/dev/null
+./compose.sh exec -T "$service" sh -c 'rm -rf cache/page' >/dev/null
 offline on
 
 echo "== fail open"
