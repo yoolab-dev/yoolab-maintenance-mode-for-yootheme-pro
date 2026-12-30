@@ -29,5 +29,11 @@ Only the latest release gets security fixes. Update before you report, if you ca
   bypass (they can see the real site anyway); for everyone else the parameter is ignored.
 - **Fail open:** a missing or unpublished page leaves the site open. That is a design choice (a blank site
   is worse), not a bypass.
-- **Data:** the plugin sets no cookies, makes no external requests and logs no user data (only the event
-  name and the configured page id).
+- **Fail closed:** a fault in the plugin, or a file of it that is missing or damaged, never opens a closed site. Not covered: the
+  plugin switched off, or its main file lost (Joomla: `services/provider.php`). Then WordPress shows the real site, and Joomla
+  its own offline screen.
+- **Updates:** version, checksum and zip all come from this repository's releases over HTTPS. The checksum catches a
+  damaged or swapped file, not a takeover of the repository itself. On WordPress the update file can only name a version:
+  the plugin builds the download address, and it always points here.
+- **Data:** the plugin sets no cookies and logs no user data (only the event name, the configured page id and what failed). Its
+  only outbound request is WordPress's update check.

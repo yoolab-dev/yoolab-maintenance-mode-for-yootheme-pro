@@ -3,7 +3,7 @@
 Shows visitors a maintenance or coming-soon page designed in the YOOtheme Pro builder, on WordPress and
 Joomla, while people with permission keep seeing the real site. Open source (MIT).
 
-**Status:** 0.1.1. Tested with YOOtheme Pro 5.0.60 on WordPress 7.2, Joomla 6.2.2 and Joomla 5.4.12.
+**Status:** 0.2.0. Tested with YOOtheme Pro 5.0.60 on WordPress 7.2, Joomla 6.2.2 and Joomla 5.4.12.
 
 YOOtheme and YOOtheme Pro are trademarks of YOOtheme GmbH. This project is not affiliated with them;
 it only uses YOOtheme Pro's public extension points and ships no YOOtheme code.
@@ -17,7 +17,7 @@ Changes: [`CHANGELOG.md`](CHANGELOG.md).
 | YOOtheme Pro | 5.0.60 (older 5.0.x have critical security flaws) |
 | WordPress | 6.4 |
 | Joomla | 5.4.12 or 6.2.2 |
-| PHP | 8.3 |
+| PHP | 8.4 |
 
 Without YOOtheme Pro active, the plugin does nothing and the site stays open.
 
@@ -83,6 +83,10 @@ On Joomla, users allowed "Offline Access" (`core.login.offline`), Joomla's own p
 **If the chosen page is deleted or unpublished**, the site stays open rather than showing a blank error,
 and a warning is written to the PHP error log (at most once an hour).
 
+**If the plugin itself fails** (a file lost in an interrupted update, a developer's rule that breaks) while the site is closed,
+the site stays closed: visitors get a plain "The site is closed for now." on WordPress and Joomla's own offline screen on
+Joomla. The PHP error log says why; installing the plugin again usually repairs it.
+
 ## Requests that keep working
 
 | CMS | Request | Why |
@@ -127,11 +131,19 @@ public function allow(\Joomla\Event\Event $event): void
 }
 ```
 
+## Updates
+
+New releases show up where the CMS lists updates. For that, the site asks this repository on GitHub for a small file with
+the newest version. GitHub sees the server's IP address, as with any request; on WordPress the site's address is not sent.
+The downloaded zip must match the checksum in that file. Versions up to 0.1.1 for WordPress do not look for updates: install
+the next one by hand, once. WordPress in a network (multisite): activate the plugin for the network, or the network admin
+sees no notice.
+
 ## Development
 
 ```bash
 composer install
-composer check            # pint, PHPStan (PHP 8.3 floor), Pest unit tests
+composer check            # pint, PHPStan (PHP 8.4 floor), Pest unit tests
 bin/build.sh all 0.0.0-dev  # zips in dist/
 ```
 

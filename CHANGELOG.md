@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-30
+
+**This version needs PHP 8.4 or newer.** On Joomla, look under *System → System Information*; on WordPress, under
+*Tools → Site Health → Info → Server*. With PHP 8.3, ask your host to switch the site to 8.4 first. Until then your site
+stays on 0.1.1, which keeps working but gets no more updates, security fixes included.
+
+### Changed
+
+- **PHP 8.4 or newer is required** (it was 8.3). Neither CMS installs this version on an older PHP.
+
+### Added
+
+- **Notice of new versions on WordPress.** The plugins screen shows new releases, with WordPress's own "update now" and
+  automatic updates (off until you turn them on). The downloaded file must match the checksum of the release, or nothing
+  is installed. Versions up to 0.1.1 do not look for updates on WordPress: install this one by hand, once. Joomla already
+  shows new releases under *System → Update → Extensions*.
+- Each release comes with a list of what is inside it (SBOM, CycloneDX format).
+
+### Fixed
+
+- **A fault never opens a closed site.** After an interrupted update, or when another plugin's rule fails, visitors now get a
+  plain "The site is closed for now." (WordPress) or Joomla's own offline screen instead of an error page or the real site.
+  People with permission go on as usual, administrators of WordPress see a notice, and the PHP error log names the reason.
+  Running out of memory or time cannot be caught this way.
+- WordPress: when one page-cache plugin fails to empty its cache, the others are emptied all the same.
+
 ## [0.1.1] - 2026-12-29
 
 ### Security
