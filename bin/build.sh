@@ -134,8 +134,8 @@ XML
     echo "build: $dist/maintenancemode-joomla-update.xml"
 }
 
-wordpress() { stage wordpress "$slug" maintenancemode maintenancemode-wordpress && update_json && sbom wordpress; }
-joomla() { stage joomla maintenancemode maintenancemode maintenancemode-joomla && update_xml && sbom joomla; }
+wordpress() { stage wordpress "$slug" maintenancemode maintenancemode-wordpress; update_json; sbom wordpress; }
+joomla() { stage joomla maintenancemode maintenancemode maintenancemode-joomla; update_xml; sbom joomla; }
 
 mkdir -p "$dist"
 case "$target" in
