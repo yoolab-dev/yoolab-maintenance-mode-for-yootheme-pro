@@ -10,6 +10,7 @@ stays on 0.1.1, which keeps working but gets no more updates, security fixes inc
 
 ### Changed
 
+- **WordPress 6.7 or newer is required** (it was 6.4).
 - **PHP 8.4 or newer is required** (it was 8.3). Neither CMS installs this version on an older PHP.
 - **Author:** Yoolab (https://yoolab.dev, hello@yoolab.dev) in the plugin headers and the licence. Nothing changes on your site.
 
@@ -28,6 +29,12 @@ stays on 0.1.1, which keeps working but gets no more updates, security fixes inc
   People with permission go on as usual, administrators of WordPress see a notice, and the PHP error log names the reason.
   Running out of memory or time cannot be caught this way.
 - WordPress: when one page-cache plugin fails to empty its cache, the others are emptied all the same.
+- **Joomla: visitors got an error page instead of the offline screen** when the chosen article was outside its publishing dates,
+  when its category was unpublished or not public, or, on a site in several languages, when it was in another language. They
+  now get Joomla's own offline screen, and administrators see a warning that says why.
+- **WordPress networks (multisite):** activated for the whole network, only the main site's editors could see the closed site.
+  Now the editors of every site can, sites made later included, and uninstalling cleans every site.
+- **Joomla shows when an update fixes a vulnerability**, also to a site that skipped the release with the fix.
 
 ## [0.1.1] - 2026-12-29
 

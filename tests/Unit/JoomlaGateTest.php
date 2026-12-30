@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Joomla\CMS\Application\SiteApplication;
 use Joomla\CMS\Event\Content\BeforeDisplayEvent;
 use Joomla\CMS\Event\Module\AfterCleanModuleListEvent;
+use Joomla\CMS\Language\Multilanguage;
 use MaintenanceMode\Joomla\Gate;
 use MaintenanceMode\Tests\FakeDatabase;
 use MaintenanceMode\Tests\FakeDispatcher;
@@ -74,6 +75,36 @@ it('hides the modules around the article, unless the owner keeps the header and 
     'hidden by default' => [[], ['option' => 'com_content'], ['navbar', 'builder-1']],
     'kept' => [['show_chrome' => true], ['option' => 'com_content'], ['top', 'navbar', 'sidebar', 'builder-1', 'bottom']],
     'a request that does not get the article' => [[], ['option' => 'com_ajax'], ['top', 'navbar', 'sidebar', 'builder-1', 'bottom']],
+]);
+
+it('serves the article only when com_content would show it to this visitor', function (?array $article, bool $served, ?string $warned, bool $multilingual = false) {
+    Multilanguage::$enabled = $multilingual;
+    $db = new FakeDatabase([], $article);
+    $app = new SiteApplication(new FakeInput(['option' => 'com_content']));
+    $gate = new Gate($app, $db, new FakeDispatcher());
+    $gate->handle();
+    $warning = Gate::adminWarning($db, $app);
+    Multilanguage::$enabled = false;
+
+    expect($gate->serving() !== null)->toBe($served)
+        ->and(match (true) {
+            $warning === null => null,
+            str_contains($warning, 'cannot open the chosen article') => 'nobody sees it',
+            str_contains($warning, 'in one language') => 'one language',
+        })->toBe($warned);
+})->with([
+    'everyone may read it' => [[], true, null],
+    'within its dates' => [['publish_up' => '2020-01-01 00:00:00', 'publish_down' => '2999-01-01 00:00:00'], true, null],
+    'any language on a site with one language' => [['language' => 'de-DE'], true, null],
+    'the language this visitor reads' => [['language' => 'en-GB'], true, 'one language', true],
+    'another language' => [['language' => 'de-DE'], false, 'one language', true],
+    'deleted' => [null, false, 'nobody sees it'],
+    'unpublished' => [['state' => '0'], false, 'nobody sees it'],
+    'not published yet' => [['publish_up' => '2999-01-01 00:00:00'], false, 'nobody sees it'],
+    'no longer published' => [['publish_down' => '2020-01-01 00:00:00'], false, 'nobody sees it'],
+    'for registered users' => [['access' => '2'], false, 'nobody sees it'],
+    'category unpublished' => [['category_state' => '0'], false, 'nobody sees it'],
+    'category for registered users' => [['category_access' => '2'], false, 'nobody sees it'],
 ]);
 
 it('shows nothing of the menu item, page number or neighbours the address belongs to', function () {

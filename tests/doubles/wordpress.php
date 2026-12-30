@@ -53,6 +53,45 @@ namespace {
         public string $post_status = 'publish';
     }
 
+    // A network of three sites; a role remembers the site it was changed on. No site but the last has editors.
+    final class FakeRole
+    {
+        public function __construct(private string $name) {}
+
+        public function add_cap(string $capability): void
+        {
+            $GLOBALS['mm_granted'][] = "{$GLOBALS['mm_site']}:{$this->name}:{$capability}";
+        }
+    }
+
+    function get_role(string $name): ?FakeRole
+    {
+        return $name === 'administrator' || $GLOBALS['mm_site'] === 3 ? new FakeRole($name) : null;
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return list<int>
+     */
+    function get_sites(array $args): array
+    {
+        return [1, 2, 3];
+    }
+
+    function switch_to_blog(int $id): bool
+    {
+        $GLOBALS['mm_site'] = $id;
+
+        return true;
+    }
+
+    function restore_current_blog(): bool
+    {
+        $GLOBALS['mm_site'] = 1;
+
+        return true;
+    }
+
     function get_post(int $id): ?WP_Post
     {
         return $id === 9 ? new WP_Post() : null;

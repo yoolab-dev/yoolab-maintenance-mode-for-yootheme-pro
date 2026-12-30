@@ -15,7 +15,7 @@ Changes: [`CHANGELOG.md`](CHANGELOG.md).
 | | Minimum |
 |---|---|
 | YOOtheme Pro | 5.0.60 (older 5.0.x have critical security flaws) |
-| WordPress | 6.4 |
+| WordPress | 6.7 |
 | Joomla | 5.4.12 or 6.2.2 |
 | PHP | 8.4 |
 
@@ -38,7 +38,7 @@ Everything is set in the YOOtheme customizer: **Settings → Maintenance Mode**.
 and, on WordPress, in the admin bar) to see the page as visitors will, with the mode on or off.
 
 **While the mode is on**, WordPress shows "Maintenance mode on" / "Coming soon mode on" in the admin bar.
-Both CMSs warn administrators in the back end when the chosen page is missing or unpublished.
+Both CMSs warn administrators in the back end when visitors cannot get the chosen page.
 
 ### Page caches
 
@@ -80,8 +80,10 @@ On Joomla, users allowed "Offline Access" (`core.login.offline`), Joomla's own p
 **Turning it on:** on WordPress, the plugin's own switch. On Joomla, Joomla's own "Site Offline" switch
 (System → Global Configuration); the plugin only replaces the plain offline screen.
 
-**If the chosen page is deleted or unpublished**, the site stays open rather than showing a blank error,
-and a warning is written to the PHP error log (at most once an hour).
+**If visitors cannot open the chosen page**, a warning is written to the PHP error log (at most once an hour). On WordPress
+(page deleted or a draft) the site stays open rather than showing a blank error. On Joomla visitors get Joomla's own offline
+screen when the article or its category is unpublished or not public, when the article is outside its publishing dates, and,
+on a site in several languages, when the article is in another language than the visitor's (set its language to "All").
 
 **If the plugin itself fails** (a file lost in an interrupted update, a developer's rule that breaks) while the site is closed,
 the site stays closed: visitors get a plain "The site is closed for now." on WordPress and Joomla's own offline screen on

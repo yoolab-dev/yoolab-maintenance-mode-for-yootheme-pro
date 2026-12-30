@@ -14,7 +14,6 @@ use Joomla\Database\DatabaseAwareTrait;
 use Joomla\CMS\Event\Content\BeforeDisplayEvent;
 use Joomla\CMS\Event\Module\AfterCleanModuleListEvent;
 use Joomla\CMS\Event\PageCache\SetCachingEvent;
-use Joomla\Event\DispatcherInterface;
 use Joomla\Event\Priority;
 use Joomla\Event\SubscriberInterface;
 use MaintenanceMode\Guard;
@@ -38,9 +37,9 @@ final class MaintenanceMode extends CMSPlugin implements SubscriberInterface, Da
      * @param array<string, mixed> $config
      * @param \Closure(CMSApplication): void $closed keeps an offline site closed without any class of ours (services/provider.php)
      */
-    public function __construct(DispatcherInterface $dispatcher, array $config, private readonly \Closure $closed)
+    public function __construct(array $config, private readonly \Closure $closed)
     {
-        parent::__construct($dispatcher, $config);
+        parent::__construct($config);
     }
 
     public static function getSubscribedEvents(): array
@@ -91,7 +90,7 @@ final class MaintenanceMode extends CMSPlugin implements SubscriberInterface, Da
 
         $this->offline = (bool) $app->get('offline');
         $this->guarded('route', function () use ($app): void {
-            $this->gate = new Gate($app, $this->getDatabase(), $this->getDispatcher());
+            $this->gate = new Gate($app, $this->getDatabase(), $app->getDispatcher());
             $this->gate->handle();
         });
     }
