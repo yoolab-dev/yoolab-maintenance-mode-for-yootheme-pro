@@ -10,6 +10,11 @@
 set -euo pipefail
 # shellcheck source=tests/e2e/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+logged() { # <site> <time> <text>: Docker hands lines over with a delay, so wait up to 10 seconds
+    local _
+    for _ in $(seq 10); do has "$(log_since "$1" "$2")" "$3" && return; sleep 1; done
+    return 1
+}
 sites="${1:-all}"
 [[ "$sites" != all ]] || sites="wordpress joomla joomla54"
 
@@ -81,7 +86,7 @@ PY
         [[ "$site" != wordpress ]] || compose exec -T wordpress sh -c ': >wp-content/debug.log'
         hidden "$site" "fault in ${method% (*}"
         sleep 1 # Docker writes the log a moment later
-        check "$site, fault in $method: logged" has "$(log_since "$site" "$since")" 'injected fault'
+        check "$site, fault in $method: logged" logged "$site" "$since" 'injected fault'
         restore "$file"
     done
 
