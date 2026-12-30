@@ -4,9 +4,10 @@
  * Plugin URI: https://github.com/yoolab-dev/yoolab-maintenance-mode-for-yootheme-pro
  * Description: Shows visitors a maintenance or coming-soon page designed in the YOOtheme builder, while people with permission see the real site. Not affiliated with YOOtheme GmbH.
  * Version: {{VERSION}}
- * Author: Lucas C.S.
- * Author URI: https://github.com/lucascouts
+ * Author: Yoolab
+ * Author URI: https://yoolab.dev
  * License: MIT
+ * License URI: https://opensource.org/license/mit
  * Text Domain: yoolab-maintenance-mode-for-yootheme-pro
  * Requires at least: 6.4
  * Requires PHP: 8.3
