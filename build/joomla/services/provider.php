@@ -13,7 +13,6 @@ use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\Database\DatabaseInterface;
 use Joomla\DI\Container;
 use Joomla\DI\ServiceProviderInterface;
-use Joomla\Event\DispatcherInterface;
 use Joomla\Event\Priority;
 use Joomla\Event\SubscriberInterface;
 use Joomla\Plugin\System\MaintenanceMode\Extension\MaintenanceMode;
@@ -22,18 +21,17 @@ return new class () implements ServiceProviderInterface {
     public function register(Container $container): void
     {
         $container->set(PluginInterface::class, static function (Container $container): PluginInterface {
-            $dispatcher = $container->get(DispatcherInterface::class);
             $config = [];
             foreach ((array) PluginHelper::getPlugin('system', 'maintenancemode') as $name => $value) {
                 $config[(string) $name] = $value;
             }
             $closed = self::closed(...);
             try {
-                $plugin = new MaintenanceMode($dispatcher, $config, $closed);
+                $plugin = new MaintenanceMode($config, $closed);
                 $plugin->setDatabase($container->get(DatabaseInterface::class));
             } catch (\Throwable $e) { // its file is missing or cut short
                 error_log('maintenancemode ' . json_encode(['event' => 'failed', 'level' => 'error', 'where' => 'boot', 'error' => $e::class, 'message' => $e->getMessage(), 'at' => basename($e->getFile()) . ':' . $e->getLine()], JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
-                $plugin = self::damaged($dispatcher, $config, $closed);
+                $plugin = self::damaged($config, $closed);
             }
             $plugin->setApplication(Factory::getApplication());
 
@@ -70,9 +68,9 @@ return new class () implements ServiceProviderInterface {
      * @param array<string, mixed> $config
      * @param \Closure(CMSApplication): void $closed
      */
-    private static function damaged(DispatcherInterface $dispatcher, array $config, \Closure $closed): CMSPlugin
+    private static function damaged(array $config, \Closure $closed): CMSPlugin
     {
-        $plugin = new class ($dispatcher, $config) extends CMSPlugin implements SubscriberInterface {
+        $plugin = new class ($config) extends CMSPlugin implements SubscriberInterface {
             public ?\Closure $closed = null;
 
             public static function getSubscribedEvents(): array

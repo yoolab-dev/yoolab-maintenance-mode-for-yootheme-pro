@@ -203,8 +203,19 @@ check "missing article: Joomla's own offline screen" /index.php 503 '!MM-E2E bui
 sql "UPDATE $(t content) SET state = 0 WHERE id = $page"
 set_config "{\"mode\":\"maintenance\",\"page\":$page}"
 check "unpublished article: Joomla's own offline screen" /index.php 503 '!MM-E2E builder'
-COOKIES="$backend" check "unpublished article: administrators are warned" "/administrator/index.php" 200 'chosen article is missing or unpublished'
-sql "UPDATE $(t content) SET state = 1 WHERE id = $page"
+COOKIES="$backend" check "unpublished article: administrators are warned" "/administrator/index.php" 200 'visitors cannot open the chosen article'
+sql "UPDATE $(t content) SET state = 1, publish_up = NOW() + INTERVAL 1 DAY WHERE id = $page"
+check "article not published yet: Joomla's own offline screen" /index.php 503 '!MM-E2E builder' 'name="username"'
+sql "UPDATE $(t content) SET publish_up = NOW() - INTERVAL 2 DAY, publish_down = NOW() - INTERVAL 1 DAY WHERE id = $page"
+check "article no longer published: Joomla's own offline screen" /index.php 503 '!MM-E2E builder' 'name="username"'
+sql "UPDATE $(t content) SET publish_down = NULL WHERE id = $page; UPDATE $(t categories) SET published = 0 WHERE id = 2"
+check "category unpublished: Joomla's own offline screen" /index.php 503 '!MM-E2E builder' 'name="username"'
+COOKIES="$backend" check "category unpublished: administrators are warned" "/administrator/index.php" 200 'visitors cannot open the chosen article'
+sql "UPDATE $(t categories) SET published = 1, access = 2 WHERE id = 2"
+check "category for registered users: Joomla's own offline screen" /index.php 503 '!MM-E2E builder' 'name="username"'
+sql "UPDATE $(t categories) SET access = 1 WHERE id = 2"
+check "category public again: the article" /index.php 503 'MM-E2E builder article'
+COOKIES="$backend" check "category public again: no warning" "/administrator/index.php" 200 '!visitors cannot open the chosen article'
 
 offline off
 sql "DELETE m, x FROM $(t modules) m LEFT JOIN $(t modules_menu) x ON x.moduleid = m.id WHERE m.title LIKE 'MM-E2E module%'"

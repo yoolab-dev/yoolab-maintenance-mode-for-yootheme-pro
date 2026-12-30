@@ -25,6 +25,7 @@ dist="${DIST:-$root/dist}"
 slug=yoolab-maintenance-mode-for-yootheme-pro
 repo="https://github.com/yoolab-dev/$slug"
 wp_tested="7.2" # newest WordPress the release was tested on
+severity=0      # of the vulnerability this version fixes: 0 none, 1 low, 2 medium, 3 high, 4 critical (Joomla's <security>)
 # File times come from the last commit (SOURCE_DATE_EPOCH convention): the same commit gives the
 # same bytes, and each release gets new times, so PHP's opcache (which compares mtimes) never keeps
 # running the previous version after an update. A tree with uncommitted changes uses "now".
@@ -100,7 +101,9 @@ sbom() {
 }
 
 # update_xml: the feed the manifest's <updateservers> points to. Minimums match build/joomla/script.php,
-# which also checks the patch versions (5.4.12 / 6.2.2) that the feed cannot express.
+# which also checks the patch versions (5.4.12 / 6.2.2) that the feed cannot express. The last security release stays
+# listed after this one: Joomla then marks the update as a security fix for sites that skipped it, and still offers that
+# release to a site whose PHP is too old for this one.
 update_xml() {
     local zip="$slug-joomla-$version.zip"
     local sha
@@ -123,7 +126,9 @@ update_xml() {
         <sha512>$sha</sha512>
         <targetplatform name="joomla" version="(5\.4|6\.\d)"/>
         <php_minimum>$(header 'Requires PHP')</php_minimum>
+        <security>$severity</security>
     </update>
+$(cat "$root/bin/last-security-release.xml" 2>/dev/null || true)
 </updates>
 XML
     echo "build: $dist/maintenancemode-joomla-update.xml"

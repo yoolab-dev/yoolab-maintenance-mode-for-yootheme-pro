@@ -23,7 +23,7 @@ final class JoomlaPlatform implements Platform
     {
         $db = self::db();
         $state = 1;
-        $query = $db->getQuery(true)
+        $query = $db->createQuery()
             ->select($db->quoteName(['id', 'title']))
             ->from($db->quoteName('#__content'))
             ->where($db->quoteName('state') . ' = :state')

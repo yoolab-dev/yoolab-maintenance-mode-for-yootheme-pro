@@ -9,7 +9,7 @@
  * License: MIT
  * License URI: https://opensource.org/license/mit
  * Text Domain: yoolab-maintenance-mode-for-yootheme-pro
- * Requires at least: 6.4
+ * Requires at least: 6.7
  * Requires PHP: 8.4
  * Update URI: https://github.com/yoolab-dev/yoolab-maintenance-mode-for-yootheme-pro
  */
@@ -28,15 +28,27 @@ if (is_file(__DIR__ . '/modules/maintenancemode-wordpress/src/Updates.php')) {
 }
 
 // Activation may run without YOOtheme Pro active, so nothing here needs it.
-register_activation_hook(__FILE__, function () {
+register_activation_hook(__FILE__, function ($network_wide) {
     require_once __DIR__ . '/modules/maintenancemode/autoload.php';
 
-    \MaintenanceMode\Wordpress\Capability::grant();
+    \MaintenanceMode\Wordpress\Capability::grant((bool) $network_wide);
     // Settings outlive a deactivation: with the mode on, activating closes the site.
     if (\MaintenanceMode\Settings::fromArray((new \MaintenanceMode\Wordpress\WordpressPlatform())->storedSettings())->enabled) {
         \MaintenanceMode\Wordpress\PageCaches::purgeLater();
     }
 });
+
+// Active for a whole network: a site made later needs its editors' right too. After WordPress has created its roles (10).
+add_action('wp_initialize_site', static function (\WP_Site $site): void {
+    $network = get_site_option('active_sitewide_plugins');
+    $file = __DIR__ . '/modules/maintenancemode-wordpress/src/Capability.php';
+    if (is_array($network) && isset($network[plugin_basename(__FILE__)]) && is_file($file)) {
+        require_once $file;
+        switch_to_blog((int) $site->blog_id);
+        \MaintenanceMode\Wordpress\Capability::grant();
+        restore_current_blog();
+    }
+}, 100);
 
 // Based on the YOOtheme Starter Plugin entry file (MIT, see NOTICE).
 add_action('after_setup_theme', function () {
