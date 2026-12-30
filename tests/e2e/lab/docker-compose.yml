@@ -42,7 +42,7 @@ services:
       retries: 40
 
   wordpress:
-    image: wordpress:7.2.0-php8.4-apache@sha256:c81b13da3c29dd72bc8d54f989239b1d6c39b8bcf9901c3de08b0f159bdc973e
+    image: wordpress:7.2.0-php8.4-apache@sha256:0e2cddfaa14243973d6954a01d82f73e6c493cb350b4458a1a9230694118b311
     depends_on:
       db: { condition: service_healthy }
     ports: ["127.0.0.1:8860:80"]
@@ -51,7 +51,7 @@ services:
 
   # The same files and database as `wordpress`: LiteSpeed Cache stores pages only on a LiteSpeed server.
   litespeed:
-    image: litespeedtech/openlitespeed:1.9.5-lsphp84@sha256:d2df3d8d1dbcbd74b2b918b28e82bb182dde8fa33143175abcf00092caf01993
+    image: litespeedtech/openlitespeed:1.9.6-lsphp84@sha256:ed1f56d316dc77ee6598adbd50cdf6b3c5cccb2cde009591a5a8890e703f1ab7
     profiles: [litespeed]
     depends_on: [wordpress]
     ports: ["127.0.0.1:8865:80"]
@@ -82,7 +82,7 @@ services:
 
   joomla:
     <<: *joomla
-    image: joomla:latest@sha256:3cf32db257d49ed3927a11964468022c1a2a6107c1a22cd404bd409895a82e7b # 6.2.2, PHP 8.4
+    image: joomla:latest@sha256:c02ed43cf567752a7d61d1f1f4e449a0065d0ff776e05afbedefb0e86b2c0620 # 6.2.2, PHP 8.4
     ports: ["127.0.0.1:8861:80"]
     environment: { <<: *joomla-env, JOOMLA_DB_NAME: joomla6 }
     volumes: [j6-html:/var/www/html]
