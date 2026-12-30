@@ -139,7 +139,7 @@ namespace Joomla\CMS\Application {
 }
 
 namespace Joomla\CMS\Plugin {
-    abstract class CMSPlugin
+    abstract class CMSPlugin implements \Joomla\CMS\Extension\PluginInterface
     {
         public function getApplication(): \Joomla\CMS\Application\CMSApplication {}
         public function setApplication(\Joomla\CMS\Application\CMSApplication $application): void {}

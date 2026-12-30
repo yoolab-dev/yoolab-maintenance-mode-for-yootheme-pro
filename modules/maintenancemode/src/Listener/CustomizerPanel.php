@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MaintenanceMode\Listener;
 
+use MaintenanceMode\Guard;
 use MaintenanceMode\Mode;
 use MaintenanceMode\Platform;
 use MaintenanceMode\Settings;
@@ -24,6 +25,11 @@ final class CustomizerPanel
 
     /** `customizer.init`, after YOOtheme builds its own panels. */
     public function handle(): void
+    {
+        Guard::run('customizer', $this->addPanel(...));
+    }
+
+    private function addPanel(): void
     {
         $fields = self::fields($this->platform->cms(), $this->platform->pages(self::PAGE_LIMIT), $this->platform->previewUrl());
 

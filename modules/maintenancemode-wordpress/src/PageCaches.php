@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MaintenanceMode\Wordpress;
 
+use MaintenanceMode\Guard;
 use MaintenanceMode\Log;
 
 /**
@@ -35,8 +36,7 @@ final class PageCaches
             'Hummingbird' => ['WPHB_VERSION', 'wphb_clear_page_cache'],
         ] as $name => [$constant, $action]) {
             if (defined($constant)) {
-                do_action($action);
-                $purged[] = $name;
+                self::one($name, static fn() => do_action($action), $purged);
             }
         }
         foreach ([
@@ -48,10 +48,25 @@ final class PageCaches
             'FlyingPress' => ['FlyingPress\\Purge', 'purge_pages'],
         ] as $name => $callback) {
             if (is_callable($callback)) {
-                $callback();
-                $purged[] = $name;
+                self::one($name, $callback, $purged);
             }
         }
         Log::write('INFO', 'page_caches_purged', ['plugins' => $purged]);
+    }
+
+    /**
+     * One plugin that fails must not keep the pages of the others.
+     *
+     * @param list<string> $purged names of the plugins emptied so far
+     */
+    private static function one(string $name, callable $purge, array &$purged): void
+    {
+        if (Guard::run('purge ' . $name, static function () use ($purge): bool {
+            $purge();
+
+            return true;
+        }, false)) {
+            $purged[] = $name;
+        }
     }
 }

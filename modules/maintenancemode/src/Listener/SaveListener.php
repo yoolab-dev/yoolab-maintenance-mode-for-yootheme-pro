@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MaintenanceMode\Listener;
 
+use MaintenanceMode\Guard;
 use MaintenanceMode\Log;
 use MaintenanceMode\Platform;
 use MaintenanceMode\Settings;
@@ -19,11 +20,15 @@ final class SaveListener
      */
     public function handle(array $values): array
     {
-        $after = Settings::fromArray($values[Settings::KEY] ?? null);
-        if (self::changed($this->platform->storedSettings(), $values[Settings::KEY] ?? null)) {
-            Log::write('INFO', 'settings_changed', ['enabled' => $after->enabled, 'mode' => $after->mode->value, 'page' => $after->page]);
-            $this->platform->settingsChanged();
-        }
+        // The owner's other settings are in there too: a fault here must not cost them the save.
+        Guard::run('save', function () use ($values): void {
+            $stored = Guard::run('save', $this->platform->storedSettings(...)); // unreadable counts as changed
+            $after = Settings::fromArray($values[Settings::KEY] ?? null);
+            if (self::changed($stored, $values[Settings::KEY] ?? null)) {
+                Log::write('INFO', 'settings_changed', ['enabled' => $after->enabled, 'mode' => $after->mode->value, 'page' => $after->page]);
+                $this->platform->settingsChanged();
+            }
+        });
 
         return $values;
     }

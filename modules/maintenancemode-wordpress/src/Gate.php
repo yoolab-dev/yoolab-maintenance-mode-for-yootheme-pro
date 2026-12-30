@@ -7,11 +7,13 @@ namespace MaintenanceMode\Wordpress;
 use MaintenanceMode\AllowList;
 use MaintenanceMode\Channel;
 use MaintenanceMode\Decision;
+use MaintenanceMode\Guard;
 use MaintenanceMode\Log;
 use MaintenanceMode\Outcome;
 use MaintenanceMode\Policy;
 use MaintenanceMode\Request;
 use MaintenanceMode\Settings;
+use MaintenanceMode\Typed;
 use YOOtheme\Config;
 use YOOtheme\View;
 
@@ -26,6 +28,8 @@ use function YOOtheme\app;
  * - admin-ajax.php: `admin_init`, which runs before every `wp_ajax_*` handler;
  * - wp-comments-post.php and xmlrpc.php, which never reach `parse_request`: `pre_comment_on_post` and
  *   `xmlrpc_methods`.
+ *
+ * A fault while deciding never opens a closed site: see guarded().
  *
  * Registered with add_action/add_filter directly, not through YOOtheme's `actions`/`filters` keys: that
  * loader calls listeners through its container, which resolves class-typed parameters (`\WP $wp`) as
@@ -44,27 +48,52 @@ final class Gate
     /** The page this request is served instead of what it asked for. */
     private ?int $serving = null;
 
-    public function __construct(private Config $config) {}
+    /** @param \Closure(): void $closed ends the request with a plain "closed" answer, unless the site is open or the user may see it */
+    public function __construct(private Config $config, private \Closure $closed) {}
 
     public function register(): void
     {
         // After WordPress has parsed the address and before anyone answers it: sitemap plugins do so on this hook too.
-        add_action('parse_request', [$this, 'onParseRequest'], PHP_INT_MIN);
-        add_action('parse_request', [$this, 'onParsedRequest'], PHP_INT_MAX);
+        add_action('parse_request', fn(\WP $wp) => $this->guarded('parse_request', fn() => $this->onParseRequest($wp)), PHP_INT_MIN);
+        add_action('parse_request', fn(\WP $wp) => $this->guarded('parse_request', fn() => $this->onParsedRequest($wp)), PHP_INT_MAX);
         // Fires on admin-ajax.php before every wp_ajax_* handler.
-        add_action('admin_init', [$this, 'onAdminInit'], 0);
+        add_action('admin_init', fn() => $this->guarded('admin_ajax', $this->onAdminInit(...)), 0);
         // Last: a plugin that keeps REST answers may hand one out here, stored while the site was open.
-        add_filter('rest_pre_dispatch', [$this, 'onRestPreDispatch'], PHP_INT_MAX, 3);
-        add_action('pre_comment_on_post', [$this, 'onComment']);
-        add_filter('xmlrpc_methods', [$this, 'onXmlrpcMethods']);
-        add_action('admin_notices', [$this, 'onAdminNotices']);
-        add_action('admin_bar_menu', [$this, 'onAdminBarMenu'], 100);
-        add_action('transition_post_status', [$this, 'onPostStatus'], 10, 3);
+        add_filter('rest_pre_dispatch', fn(mixed $result, mixed $server, \WP_REST_Request $request): mixed
+            => $this->guarded('rest', fn(): mixed => $this->onRestPreDispatch($result, $server, $request), $result), PHP_INT_MAX, 3);
+        add_action('pre_comment_on_post', fn(int|string $post) => $this->guarded('comment', fn() => $this->onComment($post)));
+        add_filter('xmlrpc_methods', fn(mixed $methods): mixed => $this->guarded('xmlrpc', fn(): mixed => $this->onXmlrpcMethods($methods), $methods));
+        // These protect nothing: a fault costs the notice, not the page.
+        add_action('admin_notices', fn() => Guard::run('admin_notices', $this->onAdminNotices(...)));
+        add_action('admin_bar_menu', fn(\WP_Admin_Bar $bar) => Guard::run('admin_bar', fn() => $this->onAdminBarMenu($bar)), 100);
+        add_action('transition_post_status', fn(string $new, string $old, \WP_Post $post)
+            => Guard::run('post_status', fn() => $this->onPostStatus($new, $old, $post)), 10, 3);
     }
 
     public function settings(): Settings
     {
         return $this->settings ??= Settings::fromArray($this->config->get('~theme.' . Settings::KEY));
+    }
+
+    /**
+     * After a fault nobody knows what this visitor may see, so a closed site stays closed. People with the bypass go on.
+     *
+     * @template T
+     * @template F
+     * @param callable(): T $run
+     * @param F $open what they get
+     * @return T|F
+     */
+    private function guarded(string $where, callable $run, mixed $open = null): mixed
+    {
+        try {
+            return $run();
+        } catch (\Throwable $e) {
+            Guard::log($where, $e);
+            ($this->closed)();
+
+            return $open;
+        }
     }
 
     /** First on the hook. A REST request is left to WordPress, which answers it on this hook, and onRestPreDispatch. */
@@ -105,12 +134,12 @@ final class Gate
         $params = [];
         // YOOtheme answers its own front-end routes on parse_request too (usually first, and exits).
         if (self::given($vars, 'yootheme')) {
-            $params['yootheme'] = (string) $vars['yootheme'];
+            $params['yootheme'] = Typed::string($vars['yootheme']);
         }
         // WooCommerce copies ?wc-api= into the query and answers it here at priority 0. Without WooCommerce
         // nothing answers, and WordPress would show the page.
         if (class_exists('WooCommerce', false) && self::given($vars, 'wc-api')) {
-            $params['wc-api'] = sanitize_key((string) $vars['wc-api']);
+            $params['wc-api'] = sanitize_key(Typed::string($vars['wc-api']));
         }
         // WooCommerce's own AJAX address, answered on template_redirect: nothing passes unless a developer adds a rule.
         if (class_exists('WooCommerce', false) && is_string($_GET['wc-ajax'] ?? null)) {
@@ -159,7 +188,7 @@ final class Gate
         }
 
         $showChrome = $this->settings()->showChrome;
-        add_action('template_redirect', static function () use ($decision, $showChrome): void {
+        add_action('template_redirect', fn() => $this->guarded('headers', static function () use ($decision, $showChrome): void {
             if (!$showChrome) {
                 self::hideChrome();
             }
@@ -171,7 +200,7 @@ final class Gate
             if ($decision->noindex) {
                 header('X-Robots-Tag: noindex');
             }
-        }, 0);
+        }), 0);
 
         if ($decision->noindex) {
             add_filter('wp_robots', 'wp_robots_no_robots');

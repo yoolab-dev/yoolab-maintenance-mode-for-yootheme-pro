@@ -9,36 +9,38 @@
  * License: MIT
  * Text Domain: yoolab-maintenance-mode-for-yootheme-pro
  * Requires at least: 6.4
- * Requires PHP: 8.3
+ * Requires PHP: 8.4
+ * Update URI: https://github.com/yoolab-dev/yoolab-maintenance-mode-for-yootheme-pro
  */
 
 defined('ABSPATH') || exit();
 
-use MaintenanceMode\Settings;
-use MaintenanceMode\Wordpress\Capability;
-use MaintenanceMode\Wordpress\Gate;
-use MaintenanceMode\Wordpress\PageCaches;
-use MaintenanceMode\Wordpress\WordpressPlatform;
-use YOOtheme\Application;
-use YOOtheme\Config;
-
-use function YOOtheme\app;
+// First and on its own, so a release that breaks can still be replaced from the dashboard. Not in a WordPress.org build.
+if (is_file(__DIR__ . '/modules/maintenancemode-wordpress/src/Updates.php')) {
+    require_once __DIR__ . '/modules/maintenancemode-wordpress/src/Updates.php';
+    (new \MaintenanceMode\Wordpress\Updates(
+        plugin_basename(__FILE__),
+        'https://github.com/yoolab-dev/yoolab-maintenance-mode-for-yootheme-pro',
+        'yoolab-maintenance-mode-for-yootheme-pro',
+        'Yoolab Maintenance Mode for YOOtheme Pro',
+    ))->register();
+}
 
 // Activation may run without YOOtheme Pro active, so nothing here needs it.
 register_activation_hook(__FILE__, function () {
-    require_once __DIR__ . '/vendor/autoload.php';
+    require_once __DIR__ . '/modules/maintenancemode/autoload.php';
 
-    Capability::grant();
+    \MaintenanceMode\Wordpress\Capability::grant();
     // Settings outlive a deactivation: with the mode on, activating closes the site.
-    if (Settings::fromArray((new WordpressPlatform())->storedSettings())->enabled) {
-        PageCaches::purgeLater();
+    if (\MaintenanceMode\Settings::fromArray((new \MaintenanceMode\Wordpress\WordpressPlatform())->storedSettings())->enabled) {
+        \MaintenanceMode\Wordpress\PageCaches::purgeLater();
     }
 });
 
 // Based on the YOOtheme Starter Plugin entry file (MIT, see NOTICE).
 add_action('after_setup_theme', function () {
     // YOOtheme Pro is not the active theme: stay inert (the site stays open), tell administrators why.
-    if (!class_exists(Application::class, false)) {
+    if (!class_exists(\YOOtheme\Application::class, false)) {
         add_action('admin_notices', function () {
             if (current_user_can('activate_plugins')) {
                 printf(
@@ -51,9 +53,64 @@ add_action('after_setup_theme', function () {
         return;
     }
 
-    require_once __DIR__ . '/vendor/autoload.php';
+    // After a fault nobody can decide who sees what: while the mode is on, visitors get a plain "closed" answer instead of
+    // the real site. It returns when the site is open or the user may see it. Self-contained: no class of ours can be
+    // relied on here. As in Gate, a chosen page that is gone leaves the site open.
+    $closed = static function (): void {
+        if (current_user_can('yoolab_maintenance_bypass') || current_user_can('manage_options')) {
+            return;
+        }
+        $config = get_theme_mod('config', '{}');
+        $config = is_string($config) ? json_decode($config, true) : null;
+        $settings = is_array($config) ? $config['yoolab_maintenance'] ?? null : null;
+        $id = is_array($settings) && filter_var($settings['enabled'] ?? false, FILTER_VALIDATE_BOOL) ? $settings['page'] ?? 0 : 0;
+        $page = is_numeric($id) && $id > 0 ? get_post((int) $id) : null;
+        if ($page === null || $page->post_type !== 'page' || !in_array($page->post_status, ['publish', 'private'], true)) {
+            return;
+        }
+        defined('DONOTCACHEPAGE') || define('DONOTCACHEPAGE', true);
+        if (!headers_sent()) {
+            header('Retry-After: 3600');
+            header('X-Robots-Tag: noindex');
+        }
+        wp_die(esc_html__('The site is closed for now.', 'yoolab-maintenance-mode-for-yootheme-pro'), '', ['response' => 503]);
+    };
 
-    Application::getInstance()->load(__DIR__ . '/modules/*/bootstrap.php');
+    try {
+        // Requiring a missing file ends the request; no catch would see it.
+        is_file(__DIR__ . '/modules/maintenancemode/autoload.php') || throw new \RuntimeException('Missing file: autoload.php');
+        require_once __DIR__ . '/modules/maintenancemode/autoload.php';
 
-    (new Gate(app(Config::class)))->register();
+        \YOOtheme\Application::getInstance()->load(__DIR__ . '/modules/*/bootstrap.php');
+
+        (new \MaintenanceMode\Wordpress\Gate(\YOOtheme\app(\YOOtheme\Config::class), $closed))->register();
+    } catch (\Throwable $e) {
+        // A damaged installation, an interrupted update for example.
+        error_log('maintenancemode ' . json_encode(['event' => 'failed', 'level' => 'error', 'where' => 'boot', 'error' => $e::class, 'message' => $e->getMessage(), 'at' => basename($e->getFile()) . ':' . $e->getLine()], JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+        // The same doors as in Gate::register().
+        add_action('parse_request', static function () use ($closed): void {
+            if (!is_admin() && !wp_doing_cron()) {
+                $closed();
+            }
+        }, PHP_INT_MIN);
+        add_action('admin_init', static function () use ($closed): void {
+            if (wp_doing_ajax()) {
+                $closed();
+            }
+        }, 0);
+        add_action('pre_comment_on_post', $closed);
+        add_filter('xmlrpc_methods', static function (mixed $methods) use ($closed): mixed {
+            $closed();
+
+            return $methods;
+        });
+        add_action('admin_notices', function () {
+            if (current_user_can('activate_plugins')) {
+                printf(
+                    '<div class="notice notice-error"><p>%s</p></div>',
+                    esc_html__('Yoolab Maintenance Mode could not start. If the mode is on, visitors get a plain "closed" message instead of your page until it works again. The PHP error log has the reason; installing the plugin again usually repairs it.', 'yoolab-maintenance-mode-for-yootheme-pro'),
+                );
+            }
+        });
+    }
 }, 20);

@@ -4,29 +4,89 @@ declare(strict_types=1);
 
 defined('_JEXEC') or exit;
 
+use Joomla\CMS\Application\CMSApplication;
+use Joomla\CMS\Application\SiteApplication;
 use Joomla\CMS\Extension\PluginInterface;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Plugin\CMSPlugin;
 use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\Database\DatabaseInterface;
 use Joomla\DI\Container;
 use Joomla\DI\ServiceProviderInterface;
 use Joomla\Event\DispatcherInterface;
+use Joomla\Event\Priority;
+use Joomla\Event\SubscriberInterface;
 use Joomla\Plugin\System\MaintenanceMode\Extension\MaintenanceMode;
-
-require_once dirname(__DIR__) . '/vendor/autoload.php';
 
 return new class () implements ServiceProviderInterface {
     public function register(Container $container): void
     {
-        $container->set(PluginInterface::class, function (Container $container) {
-            $plugin = new MaintenanceMode(
-                $container->get(DispatcherInterface::class),
-                (array) PluginHelper::getPlugin('system', 'maintenancemode'),
-            );
+        $container->set(PluginInterface::class, static function (Container $container): PluginInterface {
+            $dispatcher = $container->get(DispatcherInterface::class);
+            $config = [];
+            foreach ((array) PluginHelper::getPlugin('system', 'maintenancemode') as $name => $value) {
+                $config[(string) $name] = $value;
+            }
+            $closed = self::closed(...);
+            try {
+                $plugin = new MaintenanceMode($dispatcher, $config, $closed);
+                $plugin->setDatabase($container->get(DatabaseInterface::class));
+            } catch (\Throwable $e) { // its file is missing or cut short
+                error_log('maintenancemode ' . json_encode(['event' => 'failed', 'level' => 'error', 'where' => 'boot', 'error' => $e::class, 'message' => $e->getMessage(), 'at' => basename($e->getFile()) . ':' . $e->getLine()], JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+                $plugin = self::damaged($dispatcher, $config, $closed);
+            }
             $plugin->setApplication(Factory::getApplication());
-            $plugin->setDatabase($container->get(DatabaseInterface::class));
 
             return $plugin;
         });
+    }
+
+    /**
+     * After a fault, or with files missing, an offline site stays closed. Pages get Joomla's own offline screen, which needs
+     * no help; other formats (com_ajax, feeds, JSON) would still answer, so they are refused here. No other file of ours
+     * can be relied on.
+     */
+    private static function closed(CMSApplication $app): void
+    {
+        if (!$app instanceof SiteApplication || !$app->get('offline') || $app->getIdentity()?->authorise('core.login.offline')) {
+            return;
+        }
+        $input = $app->getInput();
+        if ($input->getCmd('option') !== 'com_ajax' && $input->getCmd('format', 'html') === 'html') {
+            return;
+        }
+        $app->allowCache(false);
+        foreach (['Status' => '503', 'Content-Type' => 'application/json; charset=utf-8', 'Retry-After' => '3600', 'X-Robots-Tag' => 'noindex'] as $name => $value) {
+            $app->setHeader($name, $value, true);
+        }
+        $app->sendHeaders();
+        echo '{"code":"yoolab_maintenance","message":"The site is closed for now."}';
+        $app->close();
+    }
+
+    /**
+     * Stands in for the plugin when its class cannot be loaded.
+     *
+     * @param array<string, mixed> $config
+     * @param \Closure(CMSApplication): void $closed
+     */
+    private static function damaged(DispatcherInterface $dispatcher, array $config, \Closure $closed): CMSPlugin
+    {
+        $plugin = new class ($dispatcher, $config) extends CMSPlugin implements SubscriberInterface {
+            public ?\Closure $closed = null;
+
+            public static function getSubscribedEvents(): array
+            {
+                return ['onAfterRoute' => ['onAfterRoute', Priority::HIGH]];
+            }
+
+            public function onAfterRoute(): void
+            {
+                $this->closed === null || ($this->closed)($this->getApplication());
+            }
+        };
+        $plugin->closed = $closed;
+
+        return $plugin;
     }
 };

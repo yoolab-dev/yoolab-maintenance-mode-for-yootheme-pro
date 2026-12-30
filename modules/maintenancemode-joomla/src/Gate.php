@@ -18,6 +18,7 @@ use MaintenanceMode\Outcome;
 use MaintenanceMode\Policy;
 use MaintenanceMode\Request;
 use MaintenanceMode\Settings;
+use MaintenanceMode\Typed;
 use YOOtheme\Application;
 use YOOtheme\Config;
 use YOOtheme\View;
@@ -66,7 +67,7 @@ final class Gate
 
         // No article chosen = the owner wants Joomla's own offline screen: nothing to warn about.
         if ($decision->why === 'page_unavailable' && $active && $settings->page > 0) {
-            Log::throttled((string) $app->get('tmp_path'), 3600, 'WARN', 'page_unavailable', ['article' => $settings->page]);
+            Log::throttled(Typed::string($app->get('tmp_path')), 3600, 'WARN', 'page_unavailable', ['article' => $settings->page]);
         }
 
         match ($decision->outcome) {
@@ -79,7 +80,7 @@ final class Gate
     private function request(bool $preview): Request
     {
         $input = $this->app->getInput();
-        $option = (string) $input->getCmd('option', '');
+        $option = Typed::string($input->getCmd('option', ''));
 
         if ($option === 'com_users') {
             // The login form and its POST keep Joomla's own offline screen.
@@ -93,7 +94,7 @@ final class Gate
                 if (!empty($name)) {
                     $params[$handler] = is_string($name) ? $name : '';
                     if ($handler === 'plugin') {
-                        $params['group'] = (string) $input->getCmd('group', '');
+                        $params['group'] = Typed::string($input->getCmd('group', ''));
                     }
 
                     return new Request(Channel::Api, $params);
@@ -124,7 +125,7 @@ final class Gate
         }
         $input = $this->app->getInput();
         foreach ($active->query as $key => $value) {
-            if ($key !== 'Itemid' && is_scalar($value) && (string) $input->getString((string) $key, '') !== (string) $value) {
+            if ($key !== 'Itemid' && is_scalar($value) && Typed::string($input->getString((string) $key, '')) !== (string) $value) {
                 return false;
             }
         }
@@ -236,7 +237,7 @@ final class Gate
             ->where($db->quoteName('id') . ' = :id')
             ->bind(':id', $page, \Joomla\Database\ParameterType::INTEGER);
 
-        return (int) $db->setQuery($query)->loadResult() === 1 ? null
+        return Typed::int($db->setQuery($query)->loadResult()) === 1 ? null
             : 'Yoolab Maintenance Mode: the chosen article is missing or unpublished, so visitors get Joomla\'s plain offline screen. Choose an article in the YOOtheme customizer, Settings → Maintenance Mode.';
     }
 
@@ -253,13 +254,13 @@ final class Gate
             ->where($this->db->quoteName('id') . ' = :id')
             ->bind(':id', $id, \Joomla\Database\ParameterType::INTEGER);
         $row = $this->db->setQuery($query)->loadAssoc();
-        if (!is_array($row) || (int) $row['state'] !== 1) {
+        if (!is_array($row) || Typed::int($row['state'] ?? null) !== 1) {
             return false;
         }
 
         $levels = $this->app->getIdentity()?->getAuthorisedViewLevels() ?? [1];
 
-        return in_array((int) $row['access'], array_map('intval', $levels), true);
+        return in_array(Typed::int($row['access'] ?? null), array_map('intval', $levels), true);
     }
 
     private function allowList(): AllowList
@@ -268,7 +269,7 @@ final class Gate
         $this->dispatcher->dispatch(self::EVENT, $event);
         [$list, $dropped] = AllowList::fromArray($event->getArgument('rules'));
         if ($dropped > 0) {
-            Log::throttled((string) $this->app->get('tmp_path'), 3600, 'WARN', 'allow_rules_dropped', ['count' => $dropped]);
+            Log::throttled(Typed::string($this->app->get('tmp_path')), 3600, 'WARN', 'allow_rules_dropped', ['count' => $dropped]);
         }
 
         return $list;
@@ -293,9 +294,9 @@ final class Gate
             ->bind(':template', $template)
             ->bind(':client', $client, \Joomla\Database\ParameterType::INTEGER)
             ->order('CASE WHEN ' . $db->quoteName('home') . " = '1' THEN 0 WHEN " . $db->quoteName('home') . " <> '0' THEN 1 ELSE 2 END, " . $db->quoteName('id'));
-        $params = json_decode((string) $db->setQuery($query, 0, 1)->loadResult(), true);
+        $params = json_decode(Typed::string($db->setQuery($query, 0, 1)->loadResult()), true);
         $config = is_array($params) && is_string($params['config'] ?? null) ? json_decode($params['config'], true) : null;
 
-        return is_array($config) ? $config : [];
+        return Typed::map($config);
     }
 }

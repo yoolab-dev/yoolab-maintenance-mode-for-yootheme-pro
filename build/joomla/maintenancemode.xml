@@ -14,7 +14,6 @@
         <folder plugin="maintenancemode">services</folder>
         <folder>src</folder>
         <folder>modules</folder>
-        <folder>vendor</folder>
         <filename>LICENSE</filename>
         <filename>NOTICE</filename>
     </files>

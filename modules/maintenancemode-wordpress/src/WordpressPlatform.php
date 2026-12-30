@@ -7,6 +7,7 @@ namespace MaintenanceMode\Wordpress;
 use MaintenanceMode\Platform;
 use MaintenanceMode\Request;
 use MaintenanceMode\Settings;
+use MaintenanceMode\Typed;
 
 final class WordpressPlatform implements Platform
 {
@@ -32,7 +33,7 @@ final class WordpressPlatform implements Platform
 
     public function storedSettings(): mixed
     {
-        $config = json_decode((string) get_theme_mod('config', '{}'), true);
+        $config = json_decode(Typed::string(get_theme_mod('config', '{}')), true);
 
         return is_array($config) ? ($config[Settings::KEY] ?? null) : null;
     }
