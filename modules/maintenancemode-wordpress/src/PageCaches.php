@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace MaintenanceMode\Wordpress;
 
-use MaintenanceMode\Guard;
 use MaintenanceMode\Log;
 
 /**
@@ -61,12 +60,12 @@ final class PageCaches
      */
     private static function one(string $name, callable $purge, array &$purged): void
     {
-        if (Guard::run('purge ' . $name, static function () use ($purge): bool {
+        // No class here that 0.1.x lacks: its activation hook, still in memory during an update, ends up here.
+        try {
             $purge();
-
-            return true;
-        }, false)) {
             $purged[] = $name;
+        } catch (\Throwable $e) {
+            Log::write('ERROR', 'purge_failed', ['cache' => $name, 'error' => $e::class, 'at' => basename($e->getFile()) . ':' . $e->getLine()]);
         }
     }
 }

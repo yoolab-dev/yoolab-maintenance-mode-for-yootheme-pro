@@ -35,11 +35,13 @@ import json, sys
 params = json.loads(bytes.fromhex(sys.argv[1]).decode() or "{}")
 config = params.get("config") or "{}"
 config = json.loads(config) if isinstance(config, str) else config
+config = config if isinstance(config, dict) else {}  # PHP writes an empty one as []
 value = json.loads(sys.argv[2])
 *path, last = sys.argv[3].split(".")
 node = config
 for part in path:
-    node = node.setdefault(part, {})
+    node[part] = node[part] if isinstance(node.get(part), dict) else {}  # the same here
+    node = node[part]
 if value is None:
     node.pop(last, None)
 else:
