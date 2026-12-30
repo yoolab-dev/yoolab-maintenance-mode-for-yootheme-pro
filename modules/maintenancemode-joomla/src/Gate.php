@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace MaintenanceMode\Joomla;
 
+use Joomla\CMS\Access\Access;
+use Joomla\CMS\Application\CMSApplication;
 use Joomla\CMS\Application\SiteApplication;
 use Joomla\CMS\Event\Content\BeforeDisplayEvent;
 use Joomla\CMS\Event\Module\AfterCleanModuleListEvent;
+use Joomla\CMS\Language\Multilanguage;
 use Joomla\Database\DatabaseInterface;
+use Joomla\Database\ParameterType;
 use Joomla\Event\DispatcherInterface;
 use Joomla\Event\Event;
 use MaintenanceMode\AllowList;
@@ -18,6 +22,7 @@ use MaintenanceMode\Outcome;
 use MaintenanceMode\Policy;
 use MaintenanceMode\Request;
 use MaintenanceMode\Settings;
+use MaintenanceMode\Typed;
 use YOOtheme\Application;
 use YOOtheme\Config;
 use YOOtheme\View;
@@ -66,7 +71,7 @@ final class Gate
 
         // No article chosen = the owner wants Joomla's own offline screen: nothing to warn about.
         if ($decision->why === 'page_unavailable' && $active && $settings->page > 0) {
-            Log::throttled((string) $app->get('tmp_path'), 3600, 'WARN', 'page_unavailable', ['article' => $settings->page]);
+            Log::throttled(Typed::string($app->get('tmp_path')), 3600, 'WARN', 'page_unavailable', ['article' => $settings->page]);
         }
 
         match ($decision->outcome) {
@@ -79,7 +84,7 @@ final class Gate
     private function request(bool $preview): Request
     {
         $input = $this->app->getInput();
-        $option = (string) $input->getCmd('option', '');
+        $option = Typed::string($input->getCmd('option', ''));
 
         if ($option === 'com_users') {
             // The login form and its POST keep Joomla's own offline screen.
@@ -93,7 +98,7 @@ final class Gate
                 if (!empty($name)) {
                     $params[$handler] = is_string($name) ? $name : '';
                     if ($handler === 'plugin') {
-                        $params['group'] = (string) $input->getCmd('group', '');
+                        $params['group'] = Typed::string($input->getCmd('group', ''));
                     }
 
                     return new Request(Channel::Api, $params);
@@ -124,7 +129,7 @@ final class Gate
         }
         $input = $this->app->getInput();
         foreach ($active->query as $key => $value) {
-            if ($key !== 'Itemid' && is_scalar($value) && (string) $input->getString((string) $key, '') !== (string) $value) {
+            if ($key !== 'Itemid' && is_scalar($value) && Typed::string($input->getString((string) $key, '')) !== (string) $value) {
                 return false;
             }
         }
@@ -221,7 +226,7 @@ final class Gate
     }
 
     /** For the administrator: the chosen article exists but visitors cannot get it. */
-    public static function adminWarning(DatabaseInterface $db, SiteApplication|\Joomla\CMS\Application\CMSApplication $app): ?string
+    public static function adminWarning(DatabaseInterface $db, CMSApplication $app): ?string
     {
         if (!$app->get('offline')) {
             return null;
@@ -230,36 +235,53 @@ final class Gate
         if ($page < 1) {
             return null;
         }
-        $query = $db->getQuery(true)
-            ->select($db->quoteName('state'))
-            ->from($db->quoteName('#__content'))
-            ->where($db->quoteName('id') . ' = :id')
-            ->bind(':id', $page, \Joomla\Database\ParameterType::INTEGER);
+        // User 0 = someone who is not signed in.
+        $article = self::article($db, $page, Access::getAuthorisedViewLevels(0));
+        $language = Typed::string($article['language'] ?? null);
 
-        return (int) $db->setQuery($query)->loadResult() === 1 ? null
-            : 'Yoolab Maintenance Mode: the chosen article is missing or unpublished, so visitors get Joomla\'s plain offline screen. Choose an article in the YOOtheme customizer, Settings → Maintenance Mode.';
+        return match (true) {
+            $article === null => 'Yoolab Maintenance Mode: visitors cannot open the chosen article, so they get Joomla\'s plain offline screen. It is missing, unpublished, outside its publishing dates or not public, or its category is. Choose another article in the YOOtheme customizer, Settings → Maintenance Mode, or change this one.',
+            $language !== '*' && Multilanguage::isEnabled($app, $db) => 'Yoolab Maintenance Mode: the chosen article is in one language (' . $language . '), so visitors of the other languages get Joomla\'s plain offline screen. Set the article\'s language to "All" to show it to everyone.',
+            default => null,
+        };
     }
 
-    /** Published and visible to the current visitor's access levels: otherwise com_content shows an error. */
+    /** Otherwise com_content would answer with an error, and Joomla's own offline screen is the better page. */
     private function articleAvailable(int $id): bool
     {
-        if ($id < 1) {
-            return false;
-        }
+        $article = $id > 0 ? self::article($this->db, $id, $this->app->getIdentity()?->getAuthorisedViewLevels() ?? [1]) : null;
 
-        $query = $this->db->getQuery(true)
-            ->select($this->db->quoteName(['state', 'access']))
-            ->from($this->db->quoteName('#__content'))
-            ->where($this->db->quoteName('id') . ' = :id')
-            ->bind(':id', $id, \Joomla\Database\ParameterType::INTEGER);
-        $row = $this->db->setQuery($query)->loadAssoc();
-        if (!is_array($row) || (int) $row['state'] !== 1) {
-            return false;
-        }
+        return $article !== null
+            && (!Multilanguage::isEnabled($this->app, $this->db) || in_array($article['language'] ?? null, ['*', $this->app->getLanguage()->getTag()], true));
+    }
 
-        $levels = $this->app->getIdentity()?->getAuthorisedViewLevels() ?? [1];
+    /**
+     * The article when these access levels may read it now, by the rules of com_content's own ArticleModel: published, within
+     * its dates, in a published category, and both readable.
+     *
+     * @param array<mixed> $levels
+     * @return array<string, mixed>|null
+     */
+    private static function article(DatabaseInterface $db, int $id, array $levels): ?array
+    {
+        $query = $db->createQuery()
+            ->select($db->quoteName(['a.state', 'a.access', 'a.language', 'a.publish_up', 'a.publish_down', 'c.published', 'c.access'], [null, null, null, null, null, 'category_state', 'category_access']))
+            ->from($db->quoteName('#__content', 'a'))
+            ->join('INNER', $db->quoteName('#__categories', 'c'), $db->quoteName('c.id') . ' = ' . $db->quoteName('a.catid'))
+            ->where($db->quoteName('a.id') . ' = :id')
+            ->bind(':id', $id, ParameterType::INTEGER);
+        $row = Typed::map($db->setQuery($query)->loadAssoc());
+        // Joomla stores dates in UTC, in a form that sorts as text.
+        $now = gmdate('Y-m-d H:i:s');
+        $levels = array_map(Typed::int(...), $levels);
 
-        return in_array((int) $row['access'], array_map('intval', $levels), true);
+        return Typed::int($row['state'] ?? null) === 1
+            && Typed::int($row['category_state'] ?? null) > 0
+            && Typed::string($row['publish_up'] ?? null) <= $now
+            && Typed::string($row['publish_down'] ?? $now) >= $now
+            && in_array(Typed::int($row['access'] ?? null), $levels, true)
+            && in_array(Typed::int($row['category_access'] ?? null), $levels, true)
+            ? $row : null;
     }
 
     private function allowList(): AllowList
@@ -268,7 +290,7 @@ final class Gate
         $this->dispatcher->dispatch(self::EVENT, $event);
         [$list, $dropped] = AllowList::fromArray($event->getArgument('rules'));
         if ($dropped > 0) {
-            Log::throttled((string) $this->app->get('tmp_path'), 3600, 'WARN', 'allow_rules_dropped', ['count' => $dropped]);
+            Log::throttled(Typed::string($this->app->get('tmp_path')), 3600, 'WARN', 'allow_rules_dropped', ['count' => $dropped]);
         }
 
         return $list;
@@ -285,17 +307,17 @@ final class Gate
     {
         $template = 'yootheme';
         $client = 0;
-        $query = $db->getQuery(true)
+        $query = $db->createQuery()
             ->select($db->quoteName('params'))
             ->from($db->quoteName('#__template_styles'))
             ->where($db->quoteName('template') . ' = :template')
             ->where($db->quoteName('client_id') . ' = :client')
             ->bind(':template', $template)
-            ->bind(':client', $client, \Joomla\Database\ParameterType::INTEGER)
+            ->bind(':client', $client, ParameterType::INTEGER)
             ->order('CASE WHEN ' . $db->quoteName('home') . " = '1' THEN 0 WHEN " . $db->quoteName('home') . " <> '0' THEN 1 ELSE 2 END, " . $db->quoteName('id'));
-        $params = json_decode((string) $db->setQuery($query, 0, 1)->loadResult(), true);
+        $params = json_decode(Typed::string($db->setQuery($query, 0, 1)->loadResult()), true);
         $config = is_array($params) && is_string($params['config'] ?? null) ? json_decode($params['config'], true) : null;
 
-        return is_array($config) ? $config : [];
+        return Typed::map($config);
     }
 }

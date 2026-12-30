@@ -4,12 +4,14 @@ Run against real WordPress and Joomla sites with YOOtheme Pro, so they run local
 commercial and never enters this repository or CI).
 
 ```bash
-tests/e2e/lab/setup.sh                       # WordPress :8860, Joomla 6 :8861, Joomla 5.4 / PHP 8.3 :8862
+tests/e2e/lab/setup.sh                       # WordPress :8860, Joomla 6 :8861, Joomla 5.4 :8862
 bin/build.sh all 0.0.0-dev
 tests/e2e/wordpress.sh                       # every door, both modes, bypass, developer filter, fail open
 tests/e2e/caches.sh                          # eight real page-cache plugins, after wordpress.sh
 tests/e2e/joomla.sh                          # Joomla 6
 tests/e2e/joomla.sh joomla54 8862 joomla54   # Joomla 5.4
+tests/e2e/faults.sh                          # breaks the plugin on purpose: a closed site stays closed
+bin/build.sh all 0.2.0 && VERSION=0.2.0 tests/e2e/upgrade.sh   # published release -> this one -> a later one
 docker compose -f tests/e2e/lab/docker-compose.yml --profile litespeed down -v   # remove the lab
 ```
 

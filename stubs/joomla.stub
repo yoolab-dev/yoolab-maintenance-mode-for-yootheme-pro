@@ -18,6 +18,7 @@ namespace Joomla\Database {
         /** @param string|string[] $columns */
         public function select(string|array $columns): static;
         public function from(string $table): static;
+        public function join(string $type, string $table, ?string $condition = null): static;
         /** @param string|string[] $conditions */
         public function where(string|array $conditions): static;
         /** @param string|string[] $columns */
@@ -27,7 +28,7 @@ namespace Joomla\Database {
 
     interface DatabaseInterface
     {
-        public function getQuery(bool $new = false): QueryInterface;
+        public function createQuery(): QueryInterface;
         public function setQuery(QueryInterface|string $query, int $offset = 0, int $limit = 0): static;
         public function loadResult(): mixed;
         /** @return array<string, mixed>|null */
@@ -36,9 +37,10 @@ namespace Joomla\Database {
         public function loadAssocList(): array;
         /**
          * @param string|string[] $name
+         * @param string|array<string|null>|null $as
          * @return ($name is string ? string : string[])
          */
-        public function quoteName(string|array $name): string|array;
+        public function quoteName(string|array $name, string|array|null $as = null): string|array;
     }
 
     interface DatabaseAwareInterface
@@ -131,6 +133,7 @@ namespace Joomla\CMS\Application {
         public function sendHeaders(): static {}
         public function close(int $code = 0): never {}
         public function getLanguage(): \Joomla\CMS\Language\Language {}
+        public function getDispatcher(): \Joomla\Event\DispatcherInterface {}
         /** @param array<string, mixed> $options */
         public function getMenu(?string $name = null, array $options = []): ?\Joomla\CMS\Menu\AbstractMenu {}
     }
@@ -139,13 +142,12 @@ namespace Joomla\CMS\Application {
 }
 
 namespace Joomla\CMS\Plugin {
-    abstract class CMSPlugin
+    abstract class CMSPlugin implements \Joomla\CMS\Extension\PluginInterface
     {
         public function getApplication(): \Joomla\CMS\Application\CMSApplication {}
         public function setApplication(\Joomla\CMS\Application\CMSApplication $application): void {}
-        public function getDispatcher(): \Joomla\Event\DispatcherInterface {}
         /** @param array<string, mixed> $config */
-        public function __construct(\Joomla\Event\DispatcherInterface $dispatcher, array $config = []) {}
+        public function __construct(array $config = []) {}
     }
 
     class PluginHelper
@@ -161,7 +163,20 @@ namespace Joomla\Registry {
     }
 }
 
+namespace Joomla\CMS\Access {
+    class Access
+    {
+        /** @return list<int|string> */
+        public static function getAuthorisedViewLevels(int $userId): array {}
+    }
+}
+
 namespace Joomla\CMS\Language {
+    class Multilanguage
+    {
+        public static function isEnabled(?\Joomla\CMS\Application\CMSApplication $app = null, ?\Joomla\Database\DatabaseInterface $db = null): bool {}
+    }
+
     class Language
     {
         public function getTag(): string {}

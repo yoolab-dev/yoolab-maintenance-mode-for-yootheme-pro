@@ -31,6 +31,37 @@ function esc_html__(string $text, string $domain = 'default'): string {}
 function get_role(string $role): ?WP_Role {}
 function wp_roles(): WP_Roles {}
 
+class WP_Site
+{
+    public string $blog_id = '';
+}
+
+function is_multisite(): bool {}
+/**
+ * @param array{fields: 'ids', number: int} $args
+ * @return list<int>
+ */
+function get_sites(array $args): array {}
+function switch_to_blog(int $new_blog_id): bool {}
+function restore_current_blog(): bool {}
+function get_site_option(string $option, mixed $default_value = false): mixed {}
+
+function esc_url(string $url): string {}
+function plugin_basename(string $file): string {}
+/**
+ * @param array<string, mixed> $args
+ * @return array<string, mixed>|WP_Error
+ */
+function wp_safe_remote_get(string $url, array $args = []): array|WP_Error {}
+/** @param array<string, mixed>|WP_Error $response */
+function wp_remote_retrieve_response_code(array|WP_Error $response): int|string {}
+/** @param array<string, mixed>|WP_Error $response */
+function wp_remote_retrieve_body(array|WP_Error $response): string {}
+function download_url(string $url, int $timeout = 300, bool $signature_verification = false): string|WP_Error {}
+function wp_delete_file(string $file): bool {}
+function get_site_transient(string $transient): mixed {}
+function remove_filter(string $hook_name, callable $callback, int $priority = 10): bool {}
+
 class WP
 {
     /** @var array<string, mixed> */

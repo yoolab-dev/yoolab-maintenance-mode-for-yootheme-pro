@@ -29,14 +29,14 @@ function gateWp(array $vars, bool $enabled = true): array
     return $wp->query_vars;
 }
 
-function closedGate(bool $enabled = true): Gate
+function closedGate(bool $enabled = true, ?Closure $closed = null): Gate
 {
-    return new Gate(new Config(['~theme.' . Settings::KEY => ['enabled' => $enabled, 'page' => 9]]));
+    return new Gate(new Config(['~theme.' . Settings::KEY => ['enabled' => $enabled, 'page' => 9]]), $closed ?? static fn() => throw new LogicException('no fault expected'));
 }
 
 afterEach(function () {
     $_GET = [];
-    unset($_SERVER['REQUEST_URI'], $GLOBALS['mm_doing_ajax'], $GLOBALS['mm_capabilities'], $GLOBALS['mm_actions'], $GLOBALS['mm_priorities'], $GLOBALS['mm_done']);
+    unset($_SERVER['REQUEST_URI'], $GLOBALS['mm_doing_ajax'], $GLOBALS['mm_capabilities'], $GLOBALS['mm_actions'], $GLOBALS['mm_priorities'], $GLOBALS['mm_done'], $GLOBALS['mm_filters'], $GLOBALS['mm_fault']);
 });
 
 it('closes a page whose address carries a parameter nothing answers', function (array $extra) {
@@ -165,7 +165,7 @@ it('leaves out the XML-RPC methods that ask for no password', function () {
 it('empties the page caches when the chosen page comes back or goes', function (string $new, string $old, int $id, bool $enabled, bool $purges) {
     $post = new WP_Post();
     $post->ID = $id;
-    (new Gate(new Config(['~theme.' . Settings::KEY => ['enabled' => $enabled, 'page' => 9]])))->onPostStatus($new, $old, $post);
+    closedGate($enabled)->onPostStatus($new, $old, $post);
 
     expect($GLOBALS['mm_actions']['shutdown'] ?? [])->toBe($purges ? [[PageCaches::class, 'purge']] : []);
 })->with([
@@ -188,4 +188,38 @@ it('empties the page caches before LiteSpeed Cache sends its headers at shutdown
     PageCaches::purgeLater();
 
     expect(max($GLOBALS['mm_priorities']['shutdown']))->toBeLessThan(0);
+});
+
+it('keeps the site closed when a rule fails, at every door', function (string $door) {
+    ini_set('error_log', '/dev/null');
+    $closed = 0;
+    closedGate(true, function () use (&$closed): void {
+        $closed++;
+    })->register();
+    $GLOBALS['mm_fault'] = new Error('broken filter');
+    $GLOBALS['mm_doing_ajax'] = true;
+    $wp = new WP();
+    $rest = new WP_REST_Request();
+    $answer = match ($door) {
+        'page' => $GLOBALS['mm_actions']['parse_request'][0]($wp),
+        'admin-ajax' => $GLOBALS['mm_actions']['admin_init'][0](),
+        'comment' => $GLOBALS['mm_actions']['pre_comment_on_post'][0](5),
+        'rest' => $GLOBALS['mm_filters']['rest_pre_dispatch']('answer', null, $rest),
+    };
+
+    // The closing answer ends the request for visitors; for people with the bypass it returns and they go on.
+    expect($closed)->toBe(1)->and($answer)->toBe($door === 'rest' ? 'answer' : null);
+})->with(['page', 'admin-ajax', 'comment', 'rest']);
+
+it('empties the other page caches when one of them fails', function () {
+    ini_set('error_log', '/dev/null');
+    defined('LSCWP_V') || define('LSCWP_V', '1');
+    $GLOBALS['mm_fault'] = new Error('broken cache plugin');
+    $GLOBALS['mm_flushed'] = 0;
+    if (!function_exists('wpo_cache_flush')) {
+        eval('function wpo_cache_flush(): void { $GLOBALS["mm_flushed"]++; }');
+    }
+    PageCaches::purge();
+
+    expect($GLOBALS['mm_flushed'])->toBe(1);
 });

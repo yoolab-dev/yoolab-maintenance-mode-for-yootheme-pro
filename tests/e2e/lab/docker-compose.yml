@@ -89,8 +89,7 @@ services:
 
   joomla54:
     <<: *joomla
-    # PHP 8.3 on purpose: the plugin's minimum, tested at runtime here.
-    image: joomla:5.4.12-php8.3-apache@sha256:2445d6dd7044d6a84f42378cd20898e6e5f1ff0e6c929280ce67d4a3897d0284
+    build: { context: ., dockerfile: Dockerfile.joomla54 } # 5.4.12, PHP 8.4
     ports: ["127.0.0.1:8862:80"]
     environment: { <<: *joomla-env, JOOMLA_DB_NAME: joomla54 }
     volumes: [j54-html:/var/www/html]

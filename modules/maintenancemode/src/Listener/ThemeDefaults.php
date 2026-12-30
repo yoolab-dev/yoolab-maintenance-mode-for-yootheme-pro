@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MaintenanceMode\Listener;
 
+use MaintenanceMode\Guard;
 use MaintenanceMode\Settings;
 use YOOtheme\Config;
 
@@ -19,8 +20,10 @@ final class ThemeDefaults
 
     public function handle(): void
     {
-        $key = '~theme.' . Settings::KEY;
-        $stored = $this->config->get($key);
-        $this->config->set($key, array_replace(Settings::defaults(), is_array($stored) ? $stored : []));
+        Guard::run('theme_defaults', function (): void {
+            $key = '~theme.' . Settings::KEY;
+            $stored = $this->config->get($key);
+            $this->config->set($key, array_replace(Settings::defaults(), is_array($stored) ? $stored : []));
+        });
     }
 }

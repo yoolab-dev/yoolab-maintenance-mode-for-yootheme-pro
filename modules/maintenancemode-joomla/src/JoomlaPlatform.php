@@ -10,6 +10,7 @@ use Joomla\Database\DatabaseInterface;
 use MaintenanceMode\Platform;
 use MaintenanceMode\Request;
 use MaintenanceMode\Settings;
+use MaintenanceMode\Typed;
 
 final class JoomlaPlatform implements Platform
 {
@@ -22,7 +23,7 @@ final class JoomlaPlatform implements Platform
     {
         $db = self::db();
         $state = 1;
-        $query = $db->getQuery(true)
+        $query = $db->createQuery()
             ->select($db->quoteName(['id', 'title']))
             ->from($db->quoteName('#__content'))
             ->where($db->quoteName('state') . ' = :state')
@@ -30,7 +31,7 @@ final class JoomlaPlatform implements Platform
             ->order($db->quoteName('title'));
         $pages = [];
         foreach ($db->setQuery($query, 0, $limit)->loadAssocList() as $row) {
-            $pages[(int) $row['id']] = (string) $row['title'];
+            $pages[Typed::int($row['id'] ?? null)] = Typed::string($row['title'] ?? null);
         }
 
         return $pages;

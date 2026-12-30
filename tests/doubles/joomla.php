@@ -70,8 +70,33 @@ namespace Joomla\CMS\Event\Content {
     }
 }
 
+namespace Joomla\CMS\Access {
+    final class Access
+    {
+        /** @return list<int> */
+        public static function getAuthorisedViewLevels(int $userId): array
+        {
+            return [1, 5]; // Public and Guest
+        }
+    }
+}
+
+namespace Joomla\CMS\Language {
+    final class Multilanguage
+    {
+        public static bool $enabled = false;
+
+        public static function isEnabled(): bool
+        {
+            return self::$enabled;
+        }
+    }
+}
+
 namespace Joomla\CMS\Application {
-    class SiteApplication
+    class CMSApplication {}
+
+    class SiteApplication extends CMSApplication
     {
         /** @var array<string, string> */
         public array $headers = [];
@@ -191,10 +216,13 @@ namespace MaintenanceMode\Tests {
 
     final class FakeDatabase implements \Joomla\Database\DatabaseInterface
     {
-        /** @param array<string, mixed> $settings */
-        public function __construct(private array $settings = []) {}
+        /**
+         * @param array<string, mixed> $settings
+         * @param array<string, mixed>|null $article what differs from an article everyone may read; null = no such article
+         */
+        public function __construct(private array $settings = [], private ?array $article = []) {}
 
-        public function getQuery(bool $new = false): object
+        public function createQuery(): object
         {
             return new class {
                 /** @param list<mixed> $arguments */
@@ -210,7 +238,7 @@ namespace MaintenanceMode\Tests {
             };
         }
 
-        public function quoteName(string|array $name): string|array
+        public function quoteName(string|array $name, string|array|null $as = null): string|array
         {
             return $name;
         }
@@ -225,10 +253,11 @@ namespace MaintenanceMode\Tests {
             return (string) json_encode(['config' => json_encode(['yoolab_maintenance' => ['page' => 9] + $this->settings])]);
         }
 
-        /** @return array<string, string> */
-        public function loadAssoc(): array
+        /** @return array<string, mixed>|null */
+        public function loadAssoc(): ?array
         {
-            return ['state' => '1', 'access' => '1'];
+            return $this->article === null ? null
+                : $this->article + ['state' => '1', 'access' => '1', 'language' => '*', 'publish_up' => null, 'publish_down' => null, 'category_state' => '1', 'category_access' => '1'];
         }
     }
 
