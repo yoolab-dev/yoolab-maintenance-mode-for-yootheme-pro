@@ -3,6 +3,8 @@
 Shows visitors a maintenance or coming-soon page designed in the YOOtheme Pro builder, on WordPress and
 Joomla, while people with permission keep seeing the real site. Open source (MIT).
 
+**Website:** [yoolab.dev/plugins/maintenance-mode](https://yoolab.dev/plugins/maintenance-mode/) · **Guide:** [yoolab.dev/docs/maintenance-mode](https://yoolab.dev/docs/maintenance-mode/)
+
 **Status:** 0.2.0. Tested with YOOtheme Pro 5.0.60 on WordPress 7.2, Joomla 6.2.2 and Joomla 5.4.12.
 
 YOOtheme and YOOtheme Pro are trademarks of YOOtheme GmbH. This project is not affiliated with them;
