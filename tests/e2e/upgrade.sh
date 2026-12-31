@@ -1,22 +1,35 @@
 #!/usr/bin/env bash
 # Upgrade test on the lab's sites, the way a site owner does it:
-#   1. the published release FROM is installed and the owner closes the site with it;
+#   1. the published release FROM is installed and the owner closes the site with it; the zip in dist/ is refused while
+#      the CMS says it is one patch older than the plugin's minimum for it (on Joomla: the minimum of the site's own
+#      line), the installer says what the site runs and what is needed, and the site stays closed;
 #   2. the zip in dist/ is installed over it: still active, still closed, settings and layouts untouched, new code running;
 #   3. a made-up later version is offered by the update file and installed by the CMS's own updater, and a
-#      package that does not match its checksum is refused.
+#      package that does not match its checksum is refused. A site that says it runs Joomla 6.1, a line Joomla no longer
+#      maintains, is not offered it.
 # GitHub is played by files on the site itself: WordPress through a must-use plugin that answers for
 # github.com, Joomla through the update address in its database. Not covered: GitHub's own redirects.
 #
 # Usage: bin/build.sh all <version> && VERSION=<version> tests/e2e/upgrade.sh [wordpress|joomla|joomla54|all]
-#   FROM=0.1.1 (default) · needs gh to download that release
+#   FROM=0.2.0 (default) · needs gh to download that release
 set -euo pipefail
 # shellcheck source=tests/e2e/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 sites="${1:-all}"
 [[ "$sites" != all ]] || sites="wordpress joomla joomla54"
 version="${VERSION:-0.0.0-dev}"
-from="${FROM:-0.1.1}"
+from="${FROM:-0.2.0}"
 later=9.9.9
+wordpress="$(sed -n 's/^ \* Requires at least: //p' "$root/build/wordpress/$slug.php")" # the plugin's minimum WordPress, major.minor
+declare -A below=([joomla]=6.2.1 [joomla54]=5.4.11) # one patch below the minimum of the site's own line
+below[wordpress]="$(awk -F. '{ print ($2 > 0 ? $1 "." $2 - 1 : $1 - 1 ".9") ".9" }' <<<"$wordpress")"
+declare -A refusal=( # what the installer answers there: what the site runs and what is needed
+    [wordpress]="Your WordPress version is ${below[wordpress]}, however the uploaded plugin requires $wordpress"
+    [joomla]='needs Joomla 6.2.2 or newer (this site runs 6.2.1)'
+    [joomla54]='needs Joomla 5.4.12 or newer (this site runs 5.4.11)'
+)
+dropped=6.1.4 # the last Joomla of a line that Joomla no longer maintains
+feed='(5\.4|6\.[2-9])\.' # the Joomla lines the update file names, in the one form every Yoolab plugin uses
 repo=yoolab-dev/yoolab-maintenance-mode-for-yootheme-pro
 work="$(mktemp -d)"
 fake=wp-content/mu-plugins/maintenancemode-github.php
@@ -24,6 +37,7 @@ fake=wp-content/mu-plugins/maintenancemode-github.php
 cleanup() {
     compose exec -T wordpress sh -c "rm -rf release-test $fake" || true
     for site in joomla joomla54; do compose exec -T "$site" rm -rf release-test || true; done
+    for site in wordpress joomla joomla54; do says "$site" own || true; done
     rm -rf "${work:?}"
 }
 trap cleanup EXIT
@@ -32,7 +46,19 @@ trap cleanup EXIT
 gh release download "v$from" --repo "$repo" --dir "$work/from" >/dev/null
 (cd "$work/from" && sha256sum --quiet -c SHA256SUMS)
 DIST="$work/later" "$root/bin/build.sh" all "$later" >/dev/null
+# What the CMSs read before they offer an update: the same minimums as in the header of the plugin, and the Joomla lines.
+check "the update file asks for WordPress $wordpress and PHP 8.4" [ "$(jq -r '"\(.requires) \(.requires_php)"' "$work/later/$slug-wordpress-update.json")" = "$wordpress 8.4" ]
+check "the update file names the Joomla lines as $feed, in every entry" [ "$(grep -o '<targetplatform [^>]*>' "$work/later/maintenancemode-joomla-update.xml" | sort -u)" = "<targetplatform name=\"joomla\" version=\"$feed\"/>" ]
 
+says() { # <site> <version|own>: the CMS says it runs that version, or its own again
+    local file=wp-includes/version.php edit="s/^\\\$wp_version = .*/\\\$wp_version = '$2';/" minor="${2#*.}"
+    [[ "$1" == wordpress ]] || { file=libraries/src/Version.php edit="s/MINOR_VERSION = .*;/MINOR_VERSION = ${minor%%.*};/; s/PATCH_VERSION = .*;/PATCH_VERSION = ${2##*.};/"; }
+    if [[ "$2" == own ]]; then
+        compose exec -T "$1" sh -c "[ ! -f /tmp/maintenancemode-version ] || { cp -p /tmp/maintenancemode-version $file && rm /tmp/maintenancemode-version; }"
+    else
+        compose exec -T "$1" sh -c "[ -f /tmp/maintenancemode-version ] || cp -p $file /tmp/maintenancemode-version; sed -i \"$edit\" $file"
+    fi
+}
 installed() { # <site>: version as the CMS sees it, and whether it is on
     if [[ "$1" == wordpress ]]; then
         echo "$(wp plugin get "$slug" --field=version) $(wp plugin get "$slug" --field=status)"
@@ -65,13 +91,17 @@ publish() { # <site>: puts the later release where the site will look for it
     compose cp "$work/later" "$1:/var/www/html/release-test" >/dev/null 2>&1
     compose exec -T "$1" chown -R www-data: release-test
 }
+offered() { # <site>: Joomla looks for updates; prints the id of the later release when the update file offers it to this site
+    sql "$1" "DELETE FROM #__updates WHERE element = 'maintenancemode'"
+    compose exec -T -u www-data "$1" php cli/joomla.php update:extensions:check -n >/dev/null
+    sql "$1" "SELECT update_id FROM #__updates WHERE element = 'maintenancemode' AND version = '$later'"
+}
 joomla_update() { # <site>: Extensions → Update, as an administrator; prints the page's messages
     local admin="${base[$1]}/administrator/index.php" cookies="$work/$1.cookies" id
     token() { grep -oE 'name="[0-9a-f]{32}"' | head -1 | cut -d'"' -f2; }
     [[ -s "$cookies" ]] || curl -s -L -o /dev/null -b "$cookies" -c "$cookies" --data-urlencode username=admin --data-urlencode passwd=yootheme-local-123 \
         -d option=com_login -d task=login -d "$(curl -s -c "$cookies" "$admin" | token)=1" "$admin"
-    compose exec -T -u www-data "$1" php cli/joomla.php update:extensions:check -n >/dev/null
-    id="$(sql "$1" "SELECT update_id FROM #__updates WHERE element = 'maintenancemode' AND version = '$later'")"
+    id="$(offered "$1")"
     [[ -n "$id" ]] || { echo "no update offered"; return; }
     curl -s -L -b "$cookies" -c "$cookies" -d option=com_installer -d task=update.update -d "cid[]=$id" \
         -d "$(curl -s -b "$cookies" -c "$cookies" "$admin?option=com_installer&view=update" | token)=1" "$admin?option=com_installer&view=update"
@@ -99,6 +129,15 @@ for site in $sites; do
     signin "$site"
     check "$site $from: closed" works "$site"
     before="$(layouts "$site") $(settings "$site")"
+
+    # Refused one patch below the minimum, accepted right after on the site's real version: same zip, same installer.
+    says "$site" "${below[$site]}"
+    install_zip "$site" "$root/dist/$slug-$kind-$version.zip" || true
+    says "$site" own
+    said="$(tr -s '[:space:]' ' ' <<<"$said")" # the Joomla CLI breaks its lines
+    check "$site on ${below[$site]}, below the minimum: the installer says what it runs and what is needed (${said:0:300})" has "$said" "${refusal[$site]}"
+    check "$site on ${below[$site]}: $version is refused, $from stays" [ "$(installed "$site")" = "$from active" ]
+    check "$site on ${below[$site]}: still closed after the refusal" works "$site"
 
     since="$(log_mark "$site")"
     [[ "$site" != wordpress ]] || compose exec -T wordpress sh -c ': >wp-content/debug.log'
@@ -139,6 +178,11 @@ PHP
         compose exec -T "$site" sed -i "s|https://github.com/$repo/releases/download/v$later/|http://localhost/release-test/|" release-test/maintenancemode-joomla-update.xml
         check "$site update address registered" [ "$(sql "$site" "SELECT COUNT(*) FROM #__update_sites WHERE location LIKE 'https://github.com/$repo/%/maintenancemode-joomla-update.xml' AND enabled = 1")" = 1 ]
         sql "$site" "UPDATE #__update_sites SET location = 'http://localhost/release-test/maintenancemode-joomla-update.xml' WHERE location LIKE '%maintenancemode-joomla-update.xml'"
+        if [[ "$site" == joomla ]]; then # the installer would refuse the package there, so the update file does not offer it
+            says "$site" "$dropped"
+            check "$site as Joomla $dropped, a line Joomla dropped: $later is not offered" [ -z "$(offered "$site")" ]
+            says "$site" own
+        fi
         compose exec -T "$site" sh -c "echo changed >> release-test/$slug-joomla-$later.zip"
         joomla_update "$site" >"$work/out.txt"
         check "$site refuses a zip that does not match" [ "$(installed "$site")" = "$version active" ]

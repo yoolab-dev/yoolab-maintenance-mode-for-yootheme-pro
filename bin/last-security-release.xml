@@ -11,7 +11,7 @@
             <downloadurl type="full" format="zip">https://github.com/yoolab-dev/yoolab-maintenance-mode-for-yootheme-pro/releases/download/v0.1.1/yoolab-maintenance-mode-for-yootheme-pro-joomla-0.1.1.zip</downloadurl>
         </downloads>
         <sha512>63fc534886e3dab27c29bed42858e9800700bfdf29448ccfeca12418d8c4823259d3cd4f6bf7d3877734b51051ac48251e0e81591147c09f6b756706a0fd8b7f</sha512>
-        <targetplatform name="joomla" version="(5\.4|6\.\d)"/>
+        <targetplatform name="joomla" version="(5\.4|6\.[2-9])\."/>
         <php_minimum>8.3</php_minimum>
         <security>2</security>
     </update>

@@ -19,6 +19,12 @@ namespace Joomla\CMS\Extension {
     interface PluginInterface {}
 }
 
+namespace Joomla\CMS\Installer {
+    interface InstallerScriptInterface {}
+
+    final class InstallerAdapter {}
+}
+
 namespace Joomla\Event {
     interface SubscriberInterface {}
 
@@ -101,10 +107,10 @@ namespace Joomla\DI {
     /** Joomla's container: keeps what a provider registers, and hands out the database a test put there. */
     final class Container
     {
-        /** @var array<string, \Closure> */
+        /** @var array<string, mixed> what a provider registered: a factory, or the object itself */
         public array $factories = [];
 
-        public function set(string $id, \Closure $factory): static
+        public function set(string $id, mixed $factory): static
         {
             $this->factories[$id] = $factory;
 

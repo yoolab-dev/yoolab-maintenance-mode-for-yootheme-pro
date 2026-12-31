@@ -12,7 +12,7 @@ tests/e2e/caches.sh                          # eight real page-cache plugins, af
 tests/e2e/joomla.sh                          # Joomla 6
 tests/e2e/joomla.sh joomla54 8862 joomla54   # Joomla 5.4
 tests/e2e/faults.sh                          # breaks the plugin on purpose: a closed site stays closed
-bin/build.sh all 0.2.0 && VERSION=0.2.0 tests/e2e/upgrade.sh   # published release -> this one -> a later one
+tests/e2e/upgrade.sh                         # published release -> this one -> a later one; refused one patch below each minimum
 docker compose -f tests/e2e/lab/docker-compose.yml --profile litespeed down -v   # remove the lab
 ```
 
