@@ -18,6 +18,7 @@ tests/e2e/joomla.sh joomla-php85 8864 joomla85   # Joomla 6 on PHP 8.5
 tests/e2e/a11y.sh wordpress                  # the closed site and the settings in a browser, with the keyboard and axe-core (one site by its name)
 tests/e2e/faults.sh                          # breaks the plugin on purpose: a closed site stays closed (all five, or one by its name)
 tests/e2e/upgrade.sh                         # published release -> this one -> a later one; refused one patch below each minimum
+tests/e2e/switch.sh wordpress off|on|soon    # for a load test: the plugin off, on with the site open, on with the site closed as coming soon (200)
 docker compose -f tests/e2e/lab/docker-compose.yml --profile litespeed down -v   # remove the lab
 ```
 
@@ -41,6 +42,11 @@ stored, comes and goes with the mode, and is reached with Tab in its order; axe-
 colours of YOOtheme's customizer, which are told. A run in which Chrome dropped requests to the lab (it does when a
 network address appears on this machine, as when a lab starts) proves nothing: it is marked `void|` and repeated, three
 times at most.
+
+**A load test** compares one site with the plugin off and on; `switch.sh` is what it runs in between. On a site without
+the plugin it says so and ends with 2: until now the switch did nothing there without a word, and the test would have
+compared a page with itself. Maintenance mode answers 503, which a load test counts as a failure: `soon` closes the site
+as coming soon, an answer 200 with the same work behind it.
 
 `setup.sh` needs `../yootheme/yootheme_{wp,j}_<version>.zip` next to the repository (default 5.0.60).
 The scripts write the settings straight into YOOtheme's theme config. The WordPress script installs

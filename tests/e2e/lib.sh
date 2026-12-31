@@ -42,7 +42,12 @@ install_zip() { # <site> <zip on this machine>, through the CMS's own installer;
     fi
     return "$status"
 }
+has_plugin() { # <site>: its files on WordPress, its row on Joomla
+    if [[ "$1" == wordpress* ]]; then wp_on "$1" plugin is-installed "$slug"; else [[ -n "$(sql "$1" "SELECT extension_id FROM #__extensions WHERE element = 'maintenancemode' AND folder = 'system'")" ]]; fi
+}
 switch() { # <site> <on|off>; Joomla in the database, because 5.4 has no extension:enable command
+    # On a site without the plugin both would do nothing without a word, and a load test would compare a page with itself.
+    has_plugin "$1" || { echo "switch: the plugin is not installed on $1, run tests/e2e/run.sh $1 first" >&2; return 2; }
     if [[ "$1" == wordpress* ]]; then
         wp_on "$1" plugin "$([[ $2 == on ]] && echo activate || echo deactivate)" "$slug" >/dev/null || true
     else
