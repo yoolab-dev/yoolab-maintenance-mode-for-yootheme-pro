@@ -18,9 +18,11 @@
             <directory>tests/Unit</directory>
         </testsuite>
     </testsuites>
+    <!-- What the mutation tests change (tests/mutation/settings): a path missing here counts as not covered there. -->
     <source>
         <include>
             <directory>modules/maintenancemode/src</directory>
+            <file>modules/maintenancemode-wordpress/src/Updates.php</file>
         </include>
     </source>
 </phpunit>

@@ -44,6 +44,28 @@ it('hides the header and footer unless the owner keeps them', function () {
         ->and(Settings::fromArray(['show_chrome' => true])->showChrome)->toBeTrue();
 });
 
+it('reads a choice that is not there as the safe one: site open, no page, not indexed, nothing shown around the page', function () {
+    $settings = Settings::fromArray(['mode' => 'coming_soon']);
+
+    expect([$settings->enabled, $settings->mode, $settings->page, $settings->retryAfter, $settings->indexComingSoon, $settings->showChrome])
+        ->toBe([false, Mode::ComingSoon, 0, 3600, false, false]);
+});
+
+it('takes no page for an id below zero, and page 0 as no page', function (mixed $page) {
+    expect(Settings::fromArray(['page' => $page])->page)->toBe(0);
+})->with([-1, '-1', 0, '0', 1.5, 'nine']);
+
+it('never closes the site because of an object where the settings should be', function (object $raw) {
+    expect(Settings::fromArray($raw))->toEqual(new Settings());
+})->with([
+    'a plain object' => [(object) ['enabled' => true, 'page' => 9]],
+    'an object that reads like an array' => [new ArrayObject(['enabled' => true, 'page' => 9])],
+]);
+
+it('shows these values in the customizer while nothing is stored', function () {
+    expect(Settings::defaults())->toBe(['enabled' => false, 'mode' => 'maintenance', 'page' => '', 'retry_after' => '3600', 'index' => false, 'show_chrome' => false]);
+});
+
 it('has theme defaults that validate to the same settings as nothing stored', function () {
     expect(Settings::fromArray(Settings::defaults()))->toEqual(Settings::fromArray(null));
 });

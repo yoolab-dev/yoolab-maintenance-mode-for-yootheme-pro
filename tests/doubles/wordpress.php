@@ -16,6 +16,13 @@ namespace YOOtheme {
             {
                 return $this->values[$key] ?? $default;
             }
+
+            public function set(string $key, mixed $value): static
+            {
+                $this->values[$key] = $value;
+
+                return $this;
+            }
         }
     }
 }
