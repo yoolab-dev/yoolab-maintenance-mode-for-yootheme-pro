@@ -2,7 +2,8 @@
 # End-to-end checks on one of the lab's Joomla sites (tests/e2e/lab): installs the built zip, then asserts
 # status, headers and body for every door, in both modes. Needs `bin/build.sh` first.
 #
-# Usage: [VERSION=<x.y.z>] tests/e2e/joomla.sh [joomla 8861 joomla6 | joomla54 8862 joomla54]   (default: Joomla 6)
+# Usage: [VERSION=<x.y.z>] tests/e2e/joomla.sh [joomla 8861 joomla6 | joomla54 8862 joomla54 | joomla-php85 8864 joomla85]
+#   (default: Joomla 6; the last one is Joomla 6 on the newest PHP)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/lab"
 

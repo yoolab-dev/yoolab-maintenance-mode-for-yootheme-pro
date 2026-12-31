@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
-# End-to-end checks on the lab's WordPress (tests/e2e/lab, http://localhost:8860): installs the built zip,
+# End-to-end checks on one of the lab's WordPress sites (tests/e2e/lab): installs the built zip,
 # then asserts status, headers and body for every door, in both modes. Needs `bin/build.sh` first.
 #
-# Usage: [VERSION=<x.y.z>] tests/e2e/wordpress.sh
+# Usage: [VERSION=<x.y.z>] tests/e2e/wordpress.sh [wordpress|wordpress-php86]   (default: wordpress, http://localhost:8860)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/lab"
 
-base=http://localhost:8860
+site="${1:-wordpress}"
+case "$site" in
+    wordpress) base=http://localhost:8860 ;;
+    wordpress-php86) base=http://localhost:8863 ;; # the newest PHP
+    *) echo "wordpress.sh: unknown site '$site'" >&2; exit 2 ;;
+esac
 zip="yoolab-maintenance-mode-for-yootheme-pro-wordpress-${VERSION:-0.0.0-dev}.zip"
 jar="$(mktemp -d)"
 trap 'rm -rf "$jar"' EXIT
 pass=0 fail=0
 
-wp() { docker exec -i maintenancemode-hardening-lab-wp-cli-1 php -d memory_limit=512M /usr/local/bin/wp "$@" 2>/dev/null; } # stays on: a new container per command takes a second
+wp() { docker exec -i "maintenancemode-hardening-lab-wp-cli${site#wordpress}-1" php -d memory_limit=512M /usr/local/bin/wp "$@" 2>/dev/null; } # stays on: a new container per command takes a second
 
 # set_config <json|null> [key]: writes a YOOtheme theme config key, yoolab_maintenance by default (null removes it).
 set_config() {
@@ -167,11 +172,11 @@ done
 # An image nobody has asked for yet: YOOtheme makes it on its own route while the site is closed.
 image="$(wp post list --post_type=page --title='MM-E2E image' --post_status=private --field=ID --format=ids)"
 if [[ -z "$image" ]]; then
-    ./compose.sh exec -T -u www-data wordpress cp wp-includes/images/w-logo-gray-white-bg.png wp-content/uploads/mm-e2e.png
+    ./compose.sh exec -T -u www-data "$site" cp wp-includes/images/w-logo-gray-white-bg.png wp-content/uploads/mm-e2e.png
     image="$(wp post create --post_type=page --post_status=private --post_title='MM-E2E image' --porcelain \
         --post_content='<!-- {"type":"layout","children":[{"type":"section","children":[{"type":"row","children":[{"type":"column","children":[{"type":"image","props":{"image":"wp-content/uploads/mm-e2e.png","image_width":"33"}}]}]}]}]} -->')"
 fi
-./compose.sh exec -T wordpress sh -c 'rm -rf wp-content/uploads/yootheme/cache wp-content/themes/yootheme/cache'
+./compose.sh exec -T "$site" sh -c 'rm -rf wp-content/uploads/yootheme/cache wp-content/themes/yootheme/cache'
 set_config "{\"enabled\":true,\"mode\":\"maintenance\",\"page\":$image,\"retry_after\":1800}"
 source_url="$(curl -s "$base/" | grep -oE '(src|srcset)="[^" ]*mm-e2e[^" ]*' | head -1 | sed 's/^[a-z]*="//;s/&amp;/\&/g;s/&#038;/\&/g')"
 check "image of the page, made while closed ($source_url)" "${source_url#"$base"}" 200 'content-type: image/'
@@ -232,5 +237,5 @@ wp user application-password delete sub1 --all >/dev/null || true
 for position in top bottom sidebar; do wp widget reset "$position" >/dev/null; done
 set_config null
 set_config null footer.content
-echo "e2e wordpress: $pass passed, $fail failed"
+echo "e2e $site: $pass passed, $fail failed"
 ((fail == 0))
