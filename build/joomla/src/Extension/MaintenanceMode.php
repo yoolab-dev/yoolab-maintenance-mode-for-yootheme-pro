@@ -42,6 +42,7 @@ final class MaintenanceMode extends CMSPlugin implements SubscriberInterface, Da
         parent::__construct($config);
     }
 
+    /** @return array<string, string|array{string, int}> */
     public static function getSubscribedEvents(): array
     {
         return [
@@ -70,7 +71,7 @@ final class MaintenanceMode extends CMSPlugin implements SubscriberInterface, Da
 
     public function onAfterRoute(): void
     {
-        $app = $this->getApplication();
+        $app = $this->app();
         if (!$this->ready()) {
             ($this->closed)($app);
 
@@ -147,11 +148,20 @@ final class MaintenanceMode extends CMSPlugin implements SubscriberInterface, Da
         } catch (\Throwable $e) {
             Guard::log($where, $e);
             $this->gate = null;
+            $app = $this->app();
             if ($this->offline) {
-                $this->getApplication()->set('offline', true);
+                $app->set('offline', true);
             }
-            ($this->closed)($this->getApplication());
+            ($this->closed)($app);
         }
+    }
+
+    /** The application of a web request. The base class promises less: any application, or none. */
+    private function app(): CMSApplication
+    {
+        $app = $this->getApplication();
+
+        return $app instanceof CMSApplication ? $app : throw new \UnexpectedValueException('Joomla has no web application');
     }
 
     private function ready(): bool

@@ -24,7 +24,7 @@ spl_autoload_register(static function (string $class): void {
         'MaintenanceMode\\' => ['AllowList', 'Channel', 'Decision', 'Guard', 'Listener\\CustomizerPanel', 'Listener\\SaveListener', 'Listener\\ThemeDefaults',
             'Log', 'Mode', 'Outcome', 'Platform', 'Policy', 'Request', 'Rule', 'Settings', 'Typed'],
         ...($joomla
-            ? ['MaintenanceMode\\Joomla\\' => ['Gate', 'JoomlaPlatform']]
+            ? ['MaintenanceMode\\Joomla\\' => ['Db', 'Gate', 'JoomlaPlatform']]
             : ['MaintenanceMode\\Wordpress\\' => ['Capability', 'Gate', 'PageCaches', 'WordpressPlatform']]),
     ];
     foreach ($classes as $namespace => $names) {

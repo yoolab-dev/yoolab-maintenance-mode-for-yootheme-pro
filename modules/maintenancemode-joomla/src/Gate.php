@@ -9,6 +9,7 @@ use Joomla\CMS\Application\CMSApplication;
 use Joomla\CMS\Application\SiteApplication;
 use Joomla\CMS\Event\Content\BeforeDisplayEvent;
 use Joomla\CMS\Event\Module\AfterCleanModuleListEvent;
+use Joomla\CMS\Language\Language;
 use Joomla\CMS\Language\Multilanguage;
 use Joomla\Database\DatabaseInterface;
 use Joomla\Database\ParameterType;
@@ -94,7 +95,8 @@ final class Gate
             $params = ['option' => $option];
             // com_ajax runs one handler: the first of these that is set.
             foreach (['module', 'plugin', 'template'] as $handler) {
-                $name = $input->getCmd($handler, '');
+                // As getCmd() filters it; that one promises a string, and a list in the address still comes back as a list.
+                $name = $input->get($handler, '', 'cmd');
                 if (!empty($name)) {
                     $params[$handler] = is_string($name) ? $name : '';
                     if ($handler === 'plugin') {
@@ -123,7 +125,7 @@ final class Gate
      */
     private function isHome(): bool
     {
-        $active = $this->app->getMenu()?->getActive();
+        $active = $this->app->getMenu()->getActive();
         if ($active === null || !$active->home) {
             return false;
         }
@@ -152,7 +154,7 @@ final class Gate
 
         // Joomla prints the heading, title and description of the menu item an address belongs to: use the home page's.
         $menu = $this->app->getMenu();
-        $home = $menu?->getDefault($this->app->getLanguage()->getTag());
+        $home = $menu->getDefault($this->language()->getTag());
         if ($home !== null) {
             $menu->setActive((int) $home->id);
         }
@@ -252,7 +254,13 @@ final class Gate
         $article = $id > 0 ? self::article($this->db, $id, $this->app->getIdentity()?->getAuthorisedViewLevels() ?? [1]) : null;
 
         return $article !== null
-            && (!Multilanguage::isEnabled($this->app, $this->db) || in_array($article['language'] ?? null, ['*', $this->app->getLanguage()->getTag()], true));
+            && (!Multilanguage::isEnabled($this->app, $this->db) || in_array($article['language'] ?? null, ['*', $this->language()->getTag()], true));
+    }
+
+    /** The language of this request. Joomla promises "or none", which holds only before the application has started. */
+    private function language(): Language
+    {
+        return $this->app->getLanguage() ?? throw new \UnexpectedValueException('Joomla has no language');
     }
 
     /**
@@ -264,11 +272,11 @@ final class Gate
      */
     private static function article(DatabaseInterface $db, int $id, array $levels): ?array
     {
-        $query = $db->createQuery()
+        $query = Db::query($db)
             ->select($db->quoteName(['a.state', 'a.access', 'a.language', 'a.publish_up', 'a.publish_down', 'c.published', 'c.access'], [null, null, null, null, null, 'category_state', 'category_access']))
-            ->from($db->quoteName('#__content', 'a'))
-            ->join('INNER', $db->quoteName('#__categories', 'c'), $db->quoteName('c.id') . ' = ' . $db->quoteName('a.catid'))
-            ->where($db->quoteName('a.id') . ' = :id')
+            ->from(Db::name($db, '#__content', 'a'))
+            ->join('INNER', Db::name($db, '#__categories', 'c'), Db::name($db, 'c.id') . ' = ' . Db::name($db, 'a.catid'))
+            ->where(Db::name($db, 'a.id') . ' = :id')
             ->bind(':id', $id, ParameterType::INTEGER);
         $row = Typed::map($db->setQuery($query)->loadAssoc());
         // Joomla stores dates in UTC, in a form that sorts as text.
@@ -307,14 +315,14 @@ final class Gate
     {
         $template = 'yootheme';
         $client = 0;
-        $query = $db->createQuery()
-            ->select($db->quoteName('params'))
-            ->from($db->quoteName('#__template_styles'))
-            ->where($db->quoteName('template') . ' = :template')
-            ->where($db->quoteName('client_id') . ' = :client')
+        $query = Db::query($db)
+            ->select(Db::name($db, 'params'))
+            ->from(Db::name($db, '#__template_styles'))
+            ->where(Db::name($db, 'template') . ' = :template')
+            ->where(Db::name($db, 'client_id') . ' = :client')
             ->bind(':template', $template)
             ->bind(':client', $client, ParameterType::INTEGER)
-            ->order('CASE WHEN ' . $db->quoteName('home') . " = '1' THEN 0 WHEN " . $db->quoteName('home') . " <> '0' THEN 1 ELSE 2 END, " . $db->quoteName('id'));
+            ->order('CASE WHEN ' . Db::name($db, 'home') . " = '1' THEN 0 WHEN " . Db::name($db, 'home') . " <> '0' THEN 1 ELSE 2 END, " . Db::name($db, 'id'));
         $params = json_decode(Typed::string($db->setQuery($query, 0, 1)->loadResult()), true);
         $config = is_array($params) && is_string($params['config'] ?? null) ? json_decode($params['config'], true) : null;
 
