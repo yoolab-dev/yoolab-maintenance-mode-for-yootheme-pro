@@ -36,7 +36,7 @@ function closedGate(bool $enabled = true, ?Closure $closed = null): Gate
 
 afterEach(function () {
     $_GET = [];
-    unset($_SERVER['REQUEST_URI'], $GLOBALS['mm_doing_ajax'], $GLOBALS['mm_capabilities'], $GLOBALS['mm_actions'], $GLOBALS['mm_priorities'], $GLOBALS['mm_done'], $GLOBALS['mm_filters'], $GLOBALS['mm_fault']);
+    unset($_SERVER['REQUEST_URI'], $GLOBALS['mm_doing_ajax'], $GLOBALS['mm_capabilities'], $GLOBALS['mm_actions'], $GLOBALS['mm_priorities'], $GLOBALS['mm_done'], $GLOBALS['wp_test'], $GLOBALS['mm_fault']);
 });
 
 it('closes a page whose address carries a parameter nothing answers', function (array $extra) {
@@ -204,7 +204,7 @@ it('keeps the site closed when a rule fails, at every door', function (string $d
         'page' => $GLOBALS['mm_actions']['parse_request'][0]($wp),
         'admin-ajax' => $GLOBALS['mm_actions']['admin_init'][0](),
         'comment' => $GLOBALS['mm_actions']['pre_comment_on_post'][0](5),
-        'rest' => $GLOBALS['mm_filters']['rest_pre_dispatch']('answer', null, $rest),
+        'rest' => $GLOBALS['wp_test']['filters']['rest_pre_dispatch']('answer', null, $rest),
     };
 
     // The closing answer ends the request for visitors; for people with the bypass it returns and they go on.
