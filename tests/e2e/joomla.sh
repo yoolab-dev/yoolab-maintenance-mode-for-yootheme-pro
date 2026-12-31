@@ -54,13 +54,17 @@ print(json.dumps(params).encode().hex())
 }
 
 article() { # <title> <text>: id of a published, public article (created once)
-    local id
+    # YOOtheme keeps a builder layout in the article's second text (fulltext) and draws it from there only: in the first
+    # text it would stay a comment that no visitor sees.
+    local id first="$2" second=''
+    [[ "$2" != '<!-- {'* ]] || { first=''; second="$2"; }
     id="$(sql "SELECT id FROM $(t content) WHERE title = '$1' LIMIT 1")"
     if [[ -z "$id" ]]; then
         sql "INSERT INTO $(t content) (title, alias, introtext, \`fulltext\`, state, catid, created, created_by, modified, publish_up, access, language, attribs, metadata, metakey, metadesc, images, urls, version)
-             VALUES ('$1', LOWER(REPLACE('$1', ' ', '-')), '$2', '', 1, 2, NOW(), (SELECT MIN(id) FROM $(t users)), NOW(), NOW(), 1, '*', '{}', '{}', '', '', '{}', '{}', 1)"
+             VALUES ('$1', LOWER(REPLACE('$1', ' ', '-')), '', '', 1, 2, NOW(), (SELECT MIN(id) FROM $(t users)), NOW(), NOW(), 1, '*', '{}', '{}', '', '', '{}', '{}', 1)"
         id="$(sql "SELECT id FROM $(t content) WHERE title = '$1' LIMIT 1")"
     fi
+    sql "UPDATE $(t content) SET introtext = '$first', \`fulltext\` = '$second' WHERE id = $id" # an article of an older run too
     echo "$id"
 }
 
@@ -140,6 +144,7 @@ check "article open" "/index.php?option=com_content&view=article&id=$other" 200 
 echo "== maintenance (Site Offline on)"
 offline on
 check "home: article, 503, Retry-After, noindex" /index.php 503 'MM-E2E builder article' 'retry-after: 1800' 'x-robots-tag: noindex'
+check "the builder drew the article: its headline is a line of the page, not a comment" /index.php 503 '^\s*MM-E2E builder article\s*$' '!"content":"MM-E2E builder article"'
 check "header, toolbar and footer hidden by default" /index.php 503 'MM-E2E builder article' '!tm-toolbar' '!tm-header' '!MM-E2E footer'
 check "other article: replaced" "/index.php?option=com_content&view=article&id=$other" 503 'MM-E2E builder article' '!MM-E2E other article'
 check "other article as JSON: replaced" "/index.php?option=com_content&view=article&id=$other&format=json" 503 'MM-E2E builder article' '!MM-E2E other article'

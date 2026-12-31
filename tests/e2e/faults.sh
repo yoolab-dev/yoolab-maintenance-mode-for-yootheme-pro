@@ -62,7 +62,7 @@ signin "$site"
 urls="$(doors "$site")"
 hidden "$site" "nothing broken"
 out="$(get "${base[$site]}/")"
-check "$site, nothing broken: the chosen page" has "$out" 'MM closed page'
+check "$site, nothing broken: the chosen page, drawn by the builder" drawn "$out" 'MM closed page'
 silent "$site" "nothing broken" "$start"
 
 edit() { compose exec -T "$site" sh -c "touch -d '-10 seconds' '$folder/$1'; $2"; }

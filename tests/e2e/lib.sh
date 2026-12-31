@@ -25,6 +25,7 @@ check() { # <name> <command...>: one line per check
     if "$@"; then passed=$((passed + 1)); else echo "FAIL $name"; failed=1; fi
 }
 has() { [[ "$1" == *"$2"* ]]; }
+drawn() { grep -qE "^[[:space:]]*$2[[:space:]]*\$" <<<"$1"; } # <page> <headline>: the builder drew it, a line of its own; in a layout that nobody drew it is inside a comment
 lacks() { [[ "$1" != *"$2"* ]]; }
 finish() { echo "$1: $passed passed, $([[ $failed == 0 ]] && echo "none failed" || echo "with failures")"; exit "$failed"; }
 install_zip() { # <site> <zip on this machine>, through the CMS's own installer; $said is what the installer answered
@@ -131,17 +132,18 @@ page_id() { # <site>
     if [[ "$1" == wordpress* ]]; then sql "$1" "SELECT ID FROM #__posts WHERE post_name = 'mm-closed' AND post_type = 'page' LIMIT 1"; else sql "$1" "SELECT id FROM #__content WHERE alias = 'mm-closed' LIMIT 1"; fi
 }
 seed() { # <site>: the closed page, a hidden page that says MM-SECRET
-    local name text
+    # On Joomla YOOtheme keeps a layout in the article's second text (fulltext) and draws it from there only.
+    local name text drawn
     for name in mm-closed mm-secret; do
-        text="$layout"
-        [[ "$name" == mm-closed ]] || text='<p>MM-SECRET text</p>'
+        text="$layout" drawn="$layout"
+        [[ "$name" == mm-closed ]] || text='<p>MM-SECRET text</p>' drawn=''
         if [[ "$1" == wordpress* ]]; then
             sql "$1" "DELETE FROM #__posts WHERE post_name = '$name'"
             wp_on "$1" post create --post_type=page --post_status=publish --post_title="$name" --post_name="$name" --post_content="$text" >/dev/null
         else
             sql "$1" "DELETE FROM #__content WHERE alias = '$name';
                 INSERT INTO #__content (title, alias, introtext, \`fulltext\`, state, catid, created, created_by, modified, publish_up, access, language, attribs, metadata, metakey, metadesc, images, urls, version)
-                VALUES ('$name', '$name', '$text', '', 1, 2, NOW(), (SELECT MIN(id) FROM #__users), NOW(), NOW(), 1, '*', '{}', '{}', '', '', '{}', '{}', 1)"
+                VALUES ('$name', '$name', '${text#"$drawn"}', '$drawn', 1, 2, NOW(), (SELECT MIN(id) FROM #__users), NOW(), NOW(), 1, '*', '{}', '{}', '', '', '{}', '{}', 1)"
         fi
     done
 }

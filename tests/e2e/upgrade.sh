@@ -74,7 +74,7 @@ works() { # <site>: visitors get the chosen page, the administrator the real one
     local out url
     url="$([[ "$1" == wordpress ]] && echo /mm-secret/ || echo "/index.php?option=com_content&view=article&id=$(sql "$1" "SELECT id FROM #__content WHERE alias = 'mm-secret'")")"
     out="$(get "${base[$1]}$url")"
-    [[ "$(status "$out")" == 503 ]] && has "$out" 'MM closed page' && has "$out" 'Retry-After: 1800' && lacks "$out" MM-SECRET || return 1
+    [[ "$(status "$out")" == 503 ]] && drawn "$out" 'MM closed page' && has "$out" 'Retry-After: 1800' && lacks "$out" MM-SECRET || return 1
     out="$(get -b "${jar[$1]}" "${base[$1]}$url")"
     [[ "$(status "$out")" == 200 ]] && has "$out" MM-SECRET
 }
