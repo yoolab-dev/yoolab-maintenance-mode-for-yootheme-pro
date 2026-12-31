@@ -155,7 +155,7 @@ The core (`modules/maintenancemode`) holds the decision and has no WordPress, Jo
 `modules/maintenancemode-wordpress` and `modules/maintenancemode-joomla` apply it.
 
 **Mutation testing.** `composer mutate` changes the core and the update notice one detail at a time (`>` becomes `>=`, a
-call is removed) and runs the unit tests against each of 550 changes. The score is the share the tests noticed: 95 %
+call is removed) and runs the unit tests against each of some 550 changes. The score is the share the tests noticed: 95 %
 today, and a run below the minimum in `tests/mutation/settings` fails. When it falls, a change came without a test that
 would notice it going wrong; the run names each change that got through. How to read it, and which ones are known to
 stay: [`tests/mutation/README.md`](tests/mutation/README.md). It runs before every push of plugin code, and CI runs it

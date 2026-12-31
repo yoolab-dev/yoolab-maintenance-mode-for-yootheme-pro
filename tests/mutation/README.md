@@ -35,6 +35,7 @@ raise it when the score has risen by a whole percent.
 |---|---|---|---|---|---|
 | 2026-12-31, first, with the tests the plugin had | 550 | 420 | 86 | 44 | 76.36 % |
 | 2026-12-31, with the tests of the allow-list, of missing and damaged settings, of each whole answer, of the purge after a save, of the log lines and of the panel | 550 | 526 | 11 | 13 | 95.64 % |
+| 2026-12-31, after the three lists of the settings panel got their names | 557 | 533 | 11 | 13 | 95.69 % |
 
 What the first run showed. In **who is let through**: the allow-list could stop reading at the first invalid entry and
 lose every rule after it, or drop a rule a developer hands over as an object, without a test failing; nothing tried an
