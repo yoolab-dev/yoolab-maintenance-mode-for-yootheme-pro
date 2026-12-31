@@ -5,7 +5,8 @@ commercial and never enters this repository or CI).
 
 ```bash
 tests/e2e/lab/setup.sh                       # WordPress :8860, Joomla 6 :8861, Joomla 5.4 :8862
-bin/build.sh all 0.0.0-dev
+tests/e2e/run.sh                             # builds the zips, then all but the upgrade test, the three sites at the same time
+# or one by one, after bin/build.sh all 0.0.0-dev:
 tests/e2e/wordpress.sh                       # every door, both modes, bypass, developer filter, fail open
 tests/e2e/caches.sh                          # eight real page-cache plugins, after wordpress.sh
 tests/e2e/joomla.sh                          # Joomla 6

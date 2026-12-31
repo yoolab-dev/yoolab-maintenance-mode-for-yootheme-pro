@@ -5,7 +5,7 @@
 #
 # Installs the built zip first, like wordpress.sh, which must have run once on this lab (it creates the page).
 #
-# Usage: tests/e2e/caches.sh [plugin slug]...   (default: all)
+# Usage: [VERSION=<x.y.z>] tests/e2e/caches.sh [plugin slug]...   (default: all)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/lab"
 
@@ -21,8 +21,9 @@ via=()
 curl() { command curl "${via[@]}" "$@"; }
 litespeed() { ./compose.sh --profile litespeed "$@"; }
 
-wp() { ./compose.sh run --rm -T wp-cli php -d memory_limit=512M /usr/local/bin/wp "$@" 2>/dev/null; }
+wp() { docker exec -i maintenancemode-hardening-lab-wp-cli-1 php -d memory_limit=512M /usr/local/bin/wp "$@" 2>/dev/null; } # stays on: a new container per command takes a second
 web() { ./compose.sh exec -T -u www-data wordpress "$@"; }
+forget() { bash -c 'source ../lib.sh; look_at_files wordpress usual'; } # restarts the web server: PHP takes up to 2 s to see a file that WP-CLI changed
 result() { if [[ "$1" == 1 ]]; then pass=$((pass + 1)); echo "PASS $2"; else fail=$((fail + 1)); echo "FAIL $2"; fi; }
 
 # visit <path> [curl options]: what a browser would get (some caches skip requests without a browser's headers)
@@ -96,9 +97,10 @@ clean() { # leftovers a plugin keeps after deactivation
     web sed -i '/WP_CACHE\b/d;/WPCACHEHOME/d' wp-config.php
     web cp .htaccess.e2e .htaccess
     [[ "$1" != litespeed-cache ]] || litespeed stop litespeed >/dev/null 2>&1
+    forget
 }
 
-wp plugin install /dist/yoolab-maintenance-mode-for-yootheme-pro-wordpress-0.0.0-dev.zip --force --activate >/dev/null
+wp plugin install "/dist/yoolab-maintenance-mode-for-yootheme-pro-wordpress-${VERSION:-0.0.0-dev}.zip" --force --activate >/dev/null
 page="$(wp post list --post_type=page --title='We are back soon' --post_status=private --field=ID --format=ids)"
 [[ -n "$page" ]] || { echo "caches: run tests/e2e/wordpress.sh first" >&2; exit 2; }
 web cp .htaccess .htaccess.e2e
@@ -115,6 +117,7 @@ for plugin in "${plugins[@]}"; do
     title 'Secret one'
     wp plugin activate "$plugin" >/dev/null
     enable "$plugin" >/dev/null || true
+    forget
     # OpenLiteSpeed reads .htaccess, where the plugin switches the cache on, only when it starts.
     [[ "$plugin" != litespeed-cache ]] || litespeed restart litespeed >/dev/null 2>&1
     echo "== $plugin $(wp plugin get "$plugin" --field=version --skip-plugins)"

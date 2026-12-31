@@ -2,17 +2,17 @@
 # End-to-end checks on the lab's WordPress (tests/e2e/lab, http://localhost:8860): installs the built zip,
 # then asserts status, headers and body for every door, in both modes. Needs `bin/build.sh` first.
 #
-# Usage: tests/e2e/wordpress.sh
+# Usage: [VERSION=<x.y.z>] tests/e2e/wordpress.sh
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/lab"
 
 base=http://localhost:8860
-zip=yoolab-maintenance-mode-for-yootheme-pro-wordpress-0.0.0-dev.zip
+zip="yoolab-maintenance-mode-for-yootheme-pro-wordpress-${VERSION:-0.0.0-dev}.zip"
 jar="$(mktemp -d)"
 trap 'rm -rf "$jar"' EXIT
 pass=0 fail=0
 
-wp() { ./compose.sh run --rm -T wp-cli php -d memory_limit=512M /usr/local/bin/wp "$@" 2>/dev/null; }
+wp() { docker exec -i maintenancemode-hardening-lab-wp-cli-1 php -d memory_limit=512M /usr/local/bin/wp "$@" 2>/dev/null; } # stays on: a new container per command takes a second
 
 # set_config <json|null> [key]: writes a YOOtheme theme config key, yoolab_maintenance by default (null removes it).
 set_config() {
@@ -148,9 +148,8 @@ check "WooCommerce: empty wc-api does not open a page" '/hello-world/?wc-api=0' 
 check "WooCommerce: REST and shop stay closed" '/?post_type=product' 503 'MM-E2E builder page'
 wp plugin deactivate woocommerce --skip-plugins --skip-themes >/dev/null
 # What WooCommerce before 9.9 does with ?wc-ajax=%20, and any plugin that calls a page address an AJAX request.
-wp eval '@mkdir(WP_CONTENT_DIR . "/mu-plugins"); file_put_contents(WP_CONTENT_DIR . "/mu-plugins/mm-e2e-ajax.php", "<?php if (isset(\$_GET[\"mm-ajax\"])) { define(\"DOING_AJAX\", true); }");'
-sleep 3
-check "a page another plugin calls an AJAX request stays hidden" '/hello-world/?mm-ajax=1' 503 'MM-E2E builder page' '!Hello world'
+wp eval '@mkdir(WP_CONTENT_DIR . "/mu-plugins"); file_put_contents(WP_CONTENT_DIR . "/mu-plugins/mm-e2e-ajax.php", "<?php if (isset(\$_GET[\"mm-ajax\"])) { define(\"DOING_AJAX\", true); header(\"X-MM-Ajax: yes\"); }");'
+check "a page another plugin calls an AJAX request stays hidden" '/hello-world/?mm-ajax=1' 503 'MM-E2E builder page' '!Hello world' 'x-mm-ajax: yes'
 wp eval 'unlink(WP_CONTENT_DIR . "/mu-plugins/mm-e2e-ajax.php");'
 for seo in all-in-one-seo-pack autodescription; do
     wp plugin is-installed "$seo" || wp plugin install "$seo" >/dev/null

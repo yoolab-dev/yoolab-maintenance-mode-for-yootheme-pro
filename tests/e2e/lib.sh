@@ -1,15 +1,16 @@
 # shellcheck shell=bash disable=SC2034,SC2016
-# Shared by faults.sh and upgrade.sh. Start the lab first: tests/e2e/lab/setup.sh
+# Shared by the suites. Start the lab first: tests/e2e/lab/setup.sh
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 slug=yoolab-maintenance-mode-for-yootheme-pro
+lab=maintenancemode-hardening-lab
 declare -A base=([wordpress]=http://localhost:8860 [joomla]=http://localhost:8861 [joomla54]=http://localhost:8862)
 declare -A database=([wordpress]=wordpress [joomla]=joomla6 [joomla54]=joomla54)
 failed=0
 passed=0
 
 compose() { "$here/lab/compose.sh" "$@"; }
-wp() { compose run --rm -T wp-cli php -d memory_limit=512M /usr/local/bin/wp "$@" 2>/dev/null; }
+wp() { docker exec -i "$lab-wp-cli-1" php -d memory_limit=512M /usr/local/bin/wp "$@" 2>/dev/null; } # stays on: a new container per command takes a second
 prefix() { if [[ "$1" == wordpress ]]; then echo wp_; else compose exec -T "$1" php -r 'include "configuration.php"; echo (new JConfig)->dbprefix;'; fi; }
 sql() { compose exec -T db mariadb -uroot -plab-local "${database[$1]}" -N <<<"${2//#__/$(prefix "$1")}"; } # <site> <statement>; #__ is the site's prefix
 check() { # <name> <command...>: one line per check
@@ -19,7 +20,7 @@ check() { # <name> <command...>: one line per check
 }
 has() { [[ "$1" == *"$2"* ]]; }
 lacks() { [[ "$1" != *"$2"* ]]; }
-finish() { echo "checks: $passed passed, $([[ $failed == 0 ]] && echo "none failed" || echo "with failures")"; exit "$failed"; }
+finish() { echo "$1: $passed passed, $([[ $failed == 0 ]] && echo "none failed" || echo "with failures")"; exit "$failed"; }
 install_zip() { # <site> <zip on this machine>, through the CMS's own installer
     if [[ "$1" == wordpress ]]; then
         compose cp "$2" wordpress:/var/www/html/plugin-test.zip >/dev/null 2>&1
@@ -39,11 +40,57 @@ switch() { # <site> <on|off>; Joomla in the database, because 5.4 has no extensi
         compose exec -T "$1" sh -c 'rm -rf cache/com_plugins administrator/cache/com_plugins'
     fi
 }
-log_since() { # <site> <time>: the web server's and PHP's log. WordPress has a file of its own: empty it first
-    compose logs --since "$2" "$1" 2>&1
-    [[ "$1" != wordpress ]] || compose exec -T wordpress sh -c 'cat wp-content/debug.log 2>/dev/null || true'
+log_mark() { # <site>: writes a line of its own into the site's log, and prints it
+    local line="e2e-$EPOCHSECONDS-$RANDOM$RANDOM$RANDOM"
+    # shellcheck disable=SC2016 # sh expands it
+    docker exec "$lab-$1-1" sh -c 'echo "$1" >/proc/1/fd/2' sh "$line"
+    echo "$line"
 }
-now() { date -u +%FT%TZ; }
+log_since() { # <site> <that line>: what the web server and PHP logged after it. Docker collects the output with a delay: a second line, written now, shows that nothing is missing
+    local end from="${2#e2e-}" text
+    end="$(log_mark "$1")"
+    for _ in $(seq 200); do
+        if text="$(docker logs --since "${from%%-*}" "$lab-$1-1" 2>&1 | awk -v from="$2" -v to="$end" \
+            'index($0, to) { end = 1 } start && !end { print } index($0, from) { start = 1 } END { exit !(start && end) }')"; then
+            echo "$text"
+            [[ "$1" != wordpress ]] || docker exec "$lab-wordpress-1" sh -c 'cat wp-content/debug.log 2>/dev/null || true' # a file of its own: empty it first
+            return
+        fi
+        sleep 0.05
+    done
+    echo "FAIL $1: the log does not show the lines written into it" >&2
+    return 1
+}
+look_at_files() { # <site> <always|usual>: PHP looks at changed files every 2 s; a script that changes them all the time lets it look at every request.
+    # Everything else runs with that default, as real sites do: it counts in the load test and in an update.
+    # shellcheck disable=SC2016 # sh expands it
+    docker exec "$lab-$1-1" sh -c '
+        old="$(cat /proc/1/task/1/children)" ini=/usr/local/etc/php/conf.d/zz-e2e.ini
+        if [ "$1" = always ]; then echo opcache.revalidate_freq=0 >"$ini"; else rm -f "$ini"; fi
+        apache2ctl graceful 2>/dev/null
+        for process in $old; do # done when the last process with the old setting is gone
+            n=0
+            while [ -d "/proc/$process" ] && [ "$n" -lt 200 ]; do n=$((n + 1)); sleep 0.05; done
+        done' sh "$2"
+}
+side_by_side() { # <script> <sites...>: one job per site, each with its own container, database and browser; the output comes site by site
+    local script="$1" out site status=0
+    local -A jobs=()
+    shift
+    out="$(mktemp -d)"
+    # Cut off: stops every process of each job, then waits until the site is cleaned up.
+    trap 'kill -- "${jobs[@]/#/-}" 2>/dev/null; while kill -0 -- "${jobs[@]/#/-}" 2>/dev/null; do sleep 0.2; done; exit 1' INT TERM
+    for site in "$@"; do
+        setsid "$script" "$site" </dev/null >"$out/$site" 2>&1 &
+        jobs[$site]=$!
+    done
+    for site in "$@"; do
+        wait "${jobs[$site]}" || status=1
+        cat "$out/$site"
+    done
+    rm -rf "${out:?}"
+    return "$status"
+}
 
 layout='<!-- {"type":"layout","children":[{"type":"section","children":[{"type":"row","children":[{"type":"column","children":[{"type":"headline","props":{"content":"MM closed page"}}]}]}]}]} -->'
 page_id() { # <site>
@@ -77,13 +124,12 @@ configure() { # <site> <settings as JSON>: written where YOOtheme keeps them
             $s = $db->prepare("UPDATE $t SET params = ? WHERE id = ?"); $s->bind_param("si", $json, $row["id"]); $s->execute();' "$2"
     fi
 }
-closed() { # <site> <on|off>: the switch: ours on WordPress, Joomla's own there
+closed() { # <site> <on|off>: the switch: ours on WordPress, Joomla's own there. That one is in configuration.php, so PHP sees it at once only after look_at_files
     if [[ "$1" == wordpress ]]; then
         configure "$1" "{\"enabled\":$([[ $2 == on ]] && echo true || echo false),\"mode\":\"maintenance\",\"page\":$(page_id "$1"),\"retry_after\":1800}"
     else
         configure "$1" "{\"mode\":\"maintenance\",\"page\":$(page_id "$1"),\"retry_after\":1800}"
         compose exec -T -u www-data "$1" php cli/joomla.php "site:$([[ $2 == on ]] && echo down || echo up)" -n >/dev/null
-        sleep 3 # configuration.php in OPcache
     fi
 }
 declare -A jar=()

@@ -6,17 +6,18 @@
 # an open site stays open. Not covered, because no code of ours runs then: the entry file itself (WordPress) or
 # services/provider.php (Joomla) missing or cut short.
 #
-# Usage: tests/e2e/faults.sh [wordpress|joomla|joomla54|all]   (needs `bin/build.sh all 0.0.0-dev`, or VERSION=<x.y.z>)
+# Usage: tests/e2e/faults.sh [wordpress|joomla|joomla54|all]   (all: at the same time; needs `bin/build.sh all 0.0.0-dev`, or VERSION=<x.y.z>)
 set -euo pipefail
 # shellcheck source=tests/e2e/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-logged() { # <site> <time> <text>: Docker hands lines over with a delay, so wait up to 10 seconds
-    local _
-    for _ in $(seq 10); do has "$(log_since "$1" "$2")" "$3" && return; sleep 1; done
-    return 1
-}
 sites="${1:-all}"
 [[ "$sites" != all ]] || sites="wordpress joomla joomla54"
+if [[ "$sites" == *" "* ]]; then
+    # shellcheck disable=SC2086 # one word per site
+    side_by_side "$here/faults.sh" $sites
+    exit
+fi
+site="$sites"
 
 doors() { # <site>: addresses that would show the hidden page
     if [[ "$1" == wordpress ]]; then
@@ -42,73 +43,69 @@ hidden() { # <site> <what is broken>: nothing for visitors, everything for the a
     check "$1, $2: administrator gets $(status "$out")" shown "$out"
 }
 
-for site in $sites; do
-    kind="$([[ $site == wordpress ]] && echo wordpress || echo joomla)"
-    [[ "$site" == wordpress ]] && folder="wp-content/plugins/$slug" || folder=plugins/system/maintenancemode
-    zip="$root/dist/$slug-$kind-${VERSION:-0.0.0-dev}.zip"
-    install_zip "$site" "$zip"
-    switch "$site" on
-    [[ "$site" != wordpress ]] || wp rewrite structure '/%postname%/' --hard >/dev/null
-    seed "$site"
-    closed "$site" on
-    signin "$site"
-    urls="$(doors "$site")"
-    sleep 3
-    hidden "$site" "nothing broken"
-    out="$(get "${base[$site]}/")"
-    check "$site, nothing broken: the chosen page" has "$out" 'MM closed page'
+kind="$([[ $site == wordpress ]] && echo wordpress || echo joomla)"
+[[ "$site" == wordpress ]] && folder="wp-content/plugins/$slug" || folder=plugins/system/maintenancemode
+zip="$root/dist/$slug-$kind-${VERSION:-0.0.0-dev}.zip"
+work="$(mktemp -d)"
+trap 'look_at_files "$site" usual; rm -rf "${work:?}"' EXIT
+look_at_files "$site" always
+install_zip "$site" "$zip"
+switch "$site" on
+[[ "$site" != wordpress ]] || wp rewrite structure '/%postname%/' --hard >/dev/null
+seed "$site"
+closed "$site" on
+signin "$site"
+urls="$(doors "$site")"
+hidden "$site" "nothing broken"
+out="$(get "${base[$site]}/")"
+check "$site, nothing broken: the chosen page" has "$out" 'MM closed page'
 
-    edit() { compose exec -T "$site" sh -c "touch -d '-10 seconds' '$folder/$1'; $2"; sleep 2.2; } # OPcache looks at a file every 2 seconds
-    restore() { compose cp "$work/$folder_name/$1" "$site:/var/www/html/$folder/$1" >/dev/null 2>&1; compose exec -T "$site" chown www-data: "$folder/$1"; }
-    work="$(mktemp -d)"
-    trap 'rm -rf "${work:?}"' EXIT
-    unzip -q "$zip" -d "$work/zip"
-    if [[ "$site" == wordpress ]]; then folder_name="zip/$slug"; else folder_name=zip/maintenancemode; fi
-    mapfile -t files < <(cd "$work/$folder_name" && find . -mindepth 2 -name '*.php' ! -name Updates.php ! -path './services/*' -printf '%P\n' | sort)
-    check "$site: ${#files[@]} files to break" [ "${#files[@]}" -gt 15 ]
+edit() { compose exec -T "$site" sh -c "touch -d '-10 seconds' '$folder/$1'; $2"; }
+restore() { compose cp "$work/$folder_name/$1" "$site:/var/www/html/$folder/$1" >/dev/null 2>&1; compose exec -T "$site" chown www-data: "$folder/$1"; }
+unzip -q "$zip" -d "$work/zip"
+if [[ "$site" == wordpress ]]; then folder_name="zip/$slug"; else folder_name=zip/maintenancemode; fi
+mapfile -t files < <(cd "$work/$folder_name" && find . -mindepth 2 -name '*.php' ! -name Updates.php ! -path './services/*' -printf '%P\n' | sort)
+check "$site: ${#files[@]} files to break" [ "${#files[@]}" -gt 15 ]
 
-    # 1. A fault while deciding.
-    faults=('modules/maintenancemode/src/Policy.php|public static function decide(' 'modules/maintenancemode/src/AllowList.php|public static function fromArray(' "modules/maintenancemode-$kind/src/Gate.php|private function allowList(" "modules/maintenancemode-$kind/src/Gate.php|public function hideChrome(" "modules/maintenancemode-$kind/src/Gate.php|private static function hideChrome(")
-    [[ "$site" == wordpress ]] || faults+=('modules/maintenancemode-joomla/src/Gate.php|private function headers(' 'modules/maintenancemode-joomla/src/Gate.php|private function servePage(' 'modules/maintenancemode-joomla/src/Gate.php|public function hideModules(' 'modules/maintenancemode-joomla/src/Gate.php|public function hideNavigation(')
-    for fault in "${faults[@]}"; do
-        file="${fault%%|*}" method="${fault#*|}"
-        grep -qF "$method" "$work/$folder_name/$file" || continue
-        python3 -I - "$work/$folder_name/$file" "$method" >"$work/broken.php" <<'PY'
+# 1. A fault while deciding.
+faults=('modules/maintenancemode/src/Policy.php|public static function decide(' 'modules/maintenancemode/src/AllowList.php|public static function fromArray(' "modules/maintenancemode-$kind/src/Gate.php|private function allowList(" "modules/maintenancemode-$kind/src/Gate.php|public function hideChrome(" "modules/maintenancemode-$kind/src/Gate.php|private static function hideChrome(")
+[[ "$site" == wordpress ]] || faults+=('modules/maintenancemode-joomla/src/Gate.php|private function headers(' 'modules/maintenancemode-joomla/src/Gate.php|private function servePage(' 'modules/maintenancemode-joomla/src/Gate.php|public function hideModules(' 'modules/maintenancemode-joomla/src/Gate.php|public function hideNavigation(')
+for fault in "${faults[@]}"; do
+    file="${fault%%|*}" method="${fault#*|}"
+    grep -qF "$method" "$work/$folder_name/$file" || continue
+    python3 -I - "$work/$folder_name/$file" "$method" >"$work/broken.php" <<'PY'
 import re, sys
 code, method = open(sys.argv[1]).read(), sys.argv[2]
 start = code.index(method)
 body = re.compile(r"\n    \{\n").search(code, start).end()
 print(code[:body] + "        throw new \\Error('injected fault');\n" + code[body:], end="")
 PY
-        compose cp "$work/broken.php" "$site:/var/www/html/$folder/$file" >/dev/null 2>&1
-        sleep 2.2
-        since="$(now)"
-        [[ "$site" != wordpress ]] || compose exec -T wordpress sh -c ': >wp-content/debug.log'
-        hidden "$site" "fault in ${method% (*}"
-        sleep 1 # Docker writes the log a moment later
-        check "$site, fault in $method: logged" logged "$site" "$since" 'injected fault'
-        restore "$file"
-    done
-
-    # 2. A damaged installation.
-    for file in "${files[@]}"; do
-        edit "$file" "rm '$folder/$file'"
-        hidden "$site" "without $file"
-        restore "$file"
-        edit "$file" "head -c $(($(stat -c %s "$work/$folder_name/$file") / 2)) '$folder/$file' >/tmp/half && cat /tmp/half >'$folder/$file'"
-        hidden "$site" "half of $file"
-        restore "$file"
-    done
-
-    # An open site stays open with the plugin damaged.
-    closed "$site" off
-    edit modules/maintenancemode/src/Policy.php "rm '$folder/modules/maintenancemode/src/Policy.php'"
-    out="$(get "${base[$site]}$(head -1 <<<"$urls")")"
-    check "$site, damaged and open: $(status "$out")" shown "$out"
-    restore modules/maintenancemode/src/Policy.php
-    closed "$site" on
-    sleep 2.2
-    hidden "$site" repaired
-    closed "$site" off
+    compose cp "$work/broken.php" "$site:/var/www/html/$folder/$file" >/dev/null 2>&1
+    since="$(log_mark "$site")"
+    [[ "$site" != wordpress ]] || compose exec -T wordpress sh -c ': >wp-content/debug.log'
+    hidden "$site" "fault in ${method% (*}"
+    logged="$(log_since "$site" "$since")"
+    check "$site, fault in $method: logged" has "$logged" 'injected fault'
+    restore "$file"
 done
-finish
+
+# 2. A damaged installation.
+for file in "${files[@]}"; do
+    edit "$file" "rm '$folder/$file'"
+    hidden "$site" "without $file"
+    restore "$file"
+    edit "$file" "head -c $(($(stat -c %s "$work/$folder_name/$file") / 2)) '$folder/$file' >/tmp/half && cat /tmp/half >'$folder/$file'"
+    hidden "$site" "half of $file"
+    restore "$file"
+done
+
+# An open site stays open with the plugin damaged.
+closed "$site" off
+edit modules/maintenancemode/src/Policy.php "rm '$folder/modules/maintenancemode/src/Policy.php'"
+out="$(get "${base[$site]}$(head -1 <<<"$urls")")"
+check "$site, damaged and open: $(status "$out")" shown "$out"
+restore modules/maintenancemode/src/Policy.php
+closed "$site" on
+hidden "$site" repaired
+closed "$site" off
+finish "$site faults"
