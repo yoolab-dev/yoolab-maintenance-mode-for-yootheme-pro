@@ -55,6 +55,7 @@ it('describes every control of the panel, on WordPress and on Joomla', function 
         'yoolab_maintenance.mode' => [
             'label' => 'Mode',
             'type' => 'select',
+            'attrs' => ['aria-label' => 'Mode'],
             'options' => [
                 'Maintenance (site paused, HTTP 503)' => 'maintenance',
                 'Coming soon (not launched yet, HTTP 200)' => 'coming_soon',
@@ -64,6 +65,7 @@ it('describes every control of the panel, on WordPress and on Joomla', function 
         'yoolab_maintenance.page' => [
             'label' => 'Page',
             'type' => 'select',
+            'attrs' => ['aria-label' => 'Page'],
             'options' => [
                 '— Choose a page —' => '',
                 'Soon (#4)' => '4',
@@ -73,6 +75,7 @@ it('describes every control of the panel, on WordPress and on Joomla', function 
         'yoolab_maintenance.retry_after' => [
             'label' => 'Expected return',
             'type' => 'select',
+            'attrs' => ['aria-label' => 'Expected return'],
             'options' => [
                 '15 minutes' => '900',
                 '1 hour' => '3600',
@@ -105,6 +108,7 @@ it('describes every control of the panel, on WordPress and on Joomla', function 
         'yoolab_maintenance.page' => [
             'label' => 'Article',
             'type' => 'select',
+            'attrs' => ['aria-label' => 'Article'],
             'options' => [
                 '— Choose an article —' => '',
                 'Soon (#4)' => '4',
@@ -122,6 +126,16 @@ it('describes every control of the panel, on WordPress and on Joomla', function 
         expect($field)->toBe($joomla[$name], $name);
     }
 });
+
+it('names every select for screen readers, with the label written above it', function (string $cms) {
+    // YOOtheme gives a checkbox its text as a name and a select none: without this a screen reader says only "combo box".
+    $selects = array_filter(CustomizerPanel::fields($cms, [4 => 'Soon'], 'https://example.test/'), static fn(array $field): bool => $field['type'] === 'select');
+
+    expect($selects)->toHaveCount(3);
+    foreach ($selects as $field) {
+        expect($field['attrs'] ?? null)->toBe(['aria-label' => $field['label']]);
+    }
+})->with(['wordpress', 'joomla']);
 
 it('offers only modes and durations that Settings accepts', function () {
     $fields = CustomizerPanel::fields('wordpress', [], 'x');

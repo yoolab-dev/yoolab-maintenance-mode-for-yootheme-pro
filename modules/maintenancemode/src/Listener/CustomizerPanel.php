@@ -66,9 +66,11 @@ final class CustomizerPanel
                 'description' => 'Turn the mode on and off with Joomla\'s own switch: System → Global Configuration → Site Offline. Settings of the default site style apply.',
             ];
         }
+        // YOOtheme draws a select without a name of its own: a screen reader would say only "combo box". The label is said again.
         $fields["$key.mode"] = [
             'label' => 'Mode',
             'type' => 'select',
+            'attrs' => ['aria-label' => 'Mode'],
             'options' => [
                 'Maintenance (site paused, HTTP 503)' => Mode::Maintenance->value,
                 'Coming soon (not launched yet, HTTP 200)' => Mode::ComingSoon->value,
@@ -78,6 +80,7 @@ final class CustomizerPanel
         $fields["$key.page"] = [
             'label' => $wordpress ? 'Page' : 'Article',
             'type' => 'select',
+            'attrs' => ['aria-label' => $wordpress ? 'Page' : 'Article'],
             'options' => $options,
             'description' => ($wordpress ? 'Design it with the YOOtheme builder. It may stay private: it is shown only through this mode.' : 'A published article designed with the YOOtheme builder.')
                 . sprintf(' <a href="%s" target="_blank" rel="noopener">Preview as visitors see it</a> (save first).', htmlspecialchars($previewUrl, ENT_QUOTES, 'UTF-8')),
@@ -85,6 +88,7 @@ final class CustomizerPanel
         $fields["$key.retry_after"] = [
             'label' => 'Expected return',
             'type' => 'select',
+            'attrs' => ['aria-label' => 'Expected return'],
             'options' => ['15 minutes' => '900', '1 hour' => '3600', '6 hours' => '21600', '1 day' => '86400', '1 week' => '604800'],
             'description' => 'Sent to search engines as Retry-After.',
             'show' => "$key.mode !== 'coming_soon'",
