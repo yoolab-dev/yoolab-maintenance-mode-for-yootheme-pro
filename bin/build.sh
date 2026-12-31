@@ -101,9 +101,11 @@ sbom() {
 }
 
 # update_xml: the feed the manifest's <updateservers> points to. Minimums match build/joomla/script.php,
-# which also checks the patch versions (5.4.12 / 6.2.2) that the feed cannot express. The last security release stays
-# listed after this one: Joomla then marks the update as a security fix for sites that skipped it, and still offers that
-# release to a site whose PHP is too old for this one.
+# which also checks the patch versions (5.4.12 / 6.2.2) that the feed cannot express.
+# <targetplatform> is a pattern for the start of the site's version: it names the lines Joomla still maintains, 5.4 and 6
+# from 6.2 on, and no other (not 5.40, not 6.0 or 6.1, where the installer would refuse the package).
+# The last security release stays listed after this one: Joomla then marks the update as a security fix for sites that
+# skipped it, and still offers that release to a site whose PHP is too old for this one.
 update_xml() {
     local zip="$slug-joomla-$version.zip"
     local sha
@@ -124,7 +126,7 @@ update_xml() {
             <downloadurl type="full" format="zip">$repo/releases/download/v$version/$zip</downloadurl>
         </downloads>
         <sha512>$sha</sha512>
-        <targetplatform name="joomla" version="(5\.4|6\.\d)"/>
+        <targetplatform name="joomla" version="(5\.4|6\.[2-9])\."/>
         <php_minimum>$(header 'Requires PHP')</php_minimum>
         <security>$severity</security>
     </update>

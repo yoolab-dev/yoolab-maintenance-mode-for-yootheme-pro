@@ -2,6 +2,39 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-31
+
+### Changed
+
+- **WordPress 7.2 or newer is now required**, the latest version today (it was 6.7). A site on an older WordPress keeps the
+  version it has and gets no more updates of this plugin, security fixes included, until it updates WordPress. WordPress
+  does not install this version on an older one, and says which version the site runs and which one is needed. Joomla
+  stays as it was: 5.4.12 on Joomla 5 and 6.2.2 on Joomla 6. PHP 8.4 stays.
+- **The update is no longer offered to a site on Joomla 6.0 or 6.1**, lines Joomla no longer maintains; such a site was
+  offered it and then refused by the installer. The update file now names Joomla 5.4 and Joomla 6.2 or newer only. The
+  installer is as before: it asks for the latest patch of the site's own Joomla line and says which version the site runs
+  and which one it needs. A site on 6.0 or 6.1 keeps the plugin it has and gets no more updates, security fixes included,
+  until it updates Joomla.
+- The code is now checked against WordPress's and Joomla's own code, on both Joomla lines, and for functions they have
+  deprecated; it was checked against signatures written by hand. Where a CMS promises less than those signatures did, the
+  code now checks what it gets. Nothing changes on your site.
+- Development: the unit tests are now tested themselves. `composer mutate` puts some 550 small faults into the core (who is let
+  through, which answer a mode gives, what happens when settings are missing or damaged) and the update notice, one at a
+  time, and fails when the tests notice fewer than 95 % of them. Nothing changes on your site.
+- Development: a deprecation or a notice now fails the unit tests on every PHP. The test lab has two more sites, a
+  WordPress on PHP 8.6 and a Joomla on PHP 8.5, where every suite fails when PHP reports anything about the plugin. The
+  upgrade test proves on real sites that a site one patch below the minimum is refused. The lab's images get their updates
+  like every other dependency. Nothing changes on your site.
+- Development: the closed site and the settings are now tested in Chrome, Firefox and WebKit, with the keyboard and with
+  axe-core: the page a visitor gets in both modes, with the header and footer hidden and kept, and what a visitor gets
+  when the plugin itself fails. Nothing changes on your site.
+
+### Fixed
+
+- **Settings: a screen reader now says the name of each list.** *Mode*, *Page* (*Article* on Joomla) and *Expected return*
+  were announced as "combo box" only: YOOtheme's customizer gives a list no name of its own. Each one now carries the
+  label written above it.
+
 ## [0.2.0] - 2026-12-30
 
 **This version needs PHP 8.4 or newer.** On Joomla, look under *System → System Information*; on WordPress, under

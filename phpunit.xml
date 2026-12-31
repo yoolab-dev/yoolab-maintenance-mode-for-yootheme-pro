@@ -4,16 +4,25 @@
          bootstrap="vendor/autoload.php"
          colors="true"
          failOnWarning="true"
-         failOnRisky="true">
+         failOnRisky="true"
+         failOnDeprecation="true"
+         failOnNotice="true"
+         displayDetailsOnTestsThatTriggerDeprecations="true"
+         displayDetailsOnTestsThatTriggerNotices="true"
+         displayDetailsOnTestsThatTriggerWarnings="true">
+    <!-- A deprecation or a notice fails the run on every PHP, and the run names its line: the code must be ready for the next
+         PHP before that PHP is the one a site runs. -->
     <testsuites>
         <!-- Pure PHP: no WordPress, no Joomla, no YOOtheme. -->
         <testsuite name="Unit">
             <directory>tests/Unit</directory>
         </testsuite>
     </testsuites>
+    <!-- What the mutation tests change (tests/mutation/settings): a path missing here counts as not covered there. -->
     <source>
         <include>
             <directory>modules/maintenancemode/src</directory>
+            <file>modules/maintenancemode-wordpress/src/Updates.php</file>
         </include>
     </source>
 </phpunit>

@@ -27,3 +27,19 @@ it('returns the fallback and logs one line', function (Closure $fault, string $c
     'a type error' => [fn() => (fn(int $n): int => $n)('x'), TypeError::class],
     'a message that is not UTF-8, longer than the limit' => [fn() => throw new LogicException(str_repeat("\xff\n", 400)), LogicException::class],
 ]);
+
+it('writes one line: the plugin, the place, the error, 300 bytes of its message and where it was thrown', function () {
+    $fault = new RuntimeException(str_repeat('a', 299) . 'bc');
+    $line = __LINE__ - 1;
+    Guard::log('save/purge', $fault);
+
+    expect(preg_replace('/^\[[^\]]+\] /', '', (string) file_get_contents($this->log)))->toBe(
+        'maintenancemode {"event":"failed","level":"error","where":"save/purge","error":"RuntimeException","message":"' . str_repeat('a', 299) . 'b","at":"GuardTest.php:' . $line . '"}' . "\n",
+    );
+});
+
+it('still writes the line when the message is not UTF-8', function () {
+    Guard::log('page', new RuntimeException("\xff"));
+
+    expect((string) file_get_contents($this->log))->toContain('"error":"RuntimeException","message":"\ufffd","at":"GuardTest.php:');
+});

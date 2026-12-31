@@ -1,0 +1,9 @@
+{
+  "name": "maintenancemode-dev",
+  "private": true,
+  "description": "Dev-only tooling for Yoolab Maintenance Mode for YOOtheme Pro (not shipped in the plugin).",
+  "license": "MIT",
+  "devDependencies": {
+    "axe-core": "4.14.1"
+  }
+}

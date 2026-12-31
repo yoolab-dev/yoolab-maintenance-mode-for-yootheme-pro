@@ -2,15 +2,17 @@
 # End-to-end checks on one of the lab's Joomla sites (tests/e2e/lab): installs the built zip, then asserts
 # status, headers and body for every door, in both modes. Needs `bin/build.sh` first.
 #
-# Usage: tests/e2e/joomla.sh [joomla 8861 joomla6 | joomla54 8862 joomla54]   (default: Joomla 6)
+# Usage: [VERSION=<x.y.z>] tests/e2e/joomla.sh [joomla 8861 joomla6 | joomla54 8862 joomla54 | joomla-php85 8864 joomla85]
+#   (default: Joomla 6; the last one is Joomla 6 on the newest PHP)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/lab"
 
 service="${1:-joomla}" port="${2:-8861}" database="${3:-joomla6}"
 base="http://localhost:$port"
-zip=yoolab-maintenance-mode-for-yootheme-pro-joomla-0.0.0-dev.zip
+zip="yoolab-maintenance-mode-for-yootheme-pro-joomla-${VERSION:-0.0.0-dev}.zip"
 jar="$(mktemp -d)"
-trap 'rm -rf "$jar"' EXIT
+look_at_files() { bash -c 'source ../lib.sh; look_at_files "$@"' lib "$service" "$1"; }
+trap 'look_at_files usual; rm -rf "$jar"' EXIT
 pass=0 fail=0
 
 sql() { ./compose.sh exec -T db mariadb -uroot -plab-local "$database" -N -e "$1"; }
@@ -18,10 +20,9 @@ cli() { ./compose.sh exec -T -u www-data "$service" php cli/joomla.php "$@" -n; 
 prefix="$(./compose.sh exec -T "$service" php -r 'include "configuration.php"; echo (new JConfig)->dbprefix;')"
 t() { echo "${prefix}$1"; }
 
-# offline <on|off>: Joomla's own switch. configuration.php is cached by OPcache: wait for it to expire.
+# offline <on|off>: Joomla's own switch, in configuration.php: PHP sees it at once because of look_at_files.
 offline() {
     if [[ "$1" == on ]]; then cli site:down >/dev/null; else cli site:up >/dev/null; fi
-    sleep 3
 }
 
 # set_config <json|null> [key.path]: a YOOtheme theme config key (default yoolab_maintenance) in the default site style.
@@ -53,13 +54,17 @@ print(json.dumps(params).encode().hex())
 }
 
 article() { # <title> <text>: id of a published, public article (created once)
-    local id
+    # YOOtheme keeps a builder layout in the article's second text (fulltext) and draws it from there only: in the first
+    # text it would stay a comment that no visitor sees.
+    local id first="$2" second=''
+    [[ "$2" != '<!-- {'* ]] || { first=''; second="$2"; }
     id="$(sql "SELECT id FROM $(t content) WHERE title = '$1' LIMIT 1")"
     if [[ -z "$id" ]]; then
         sql "INSERT INTO $(t content) (title, alias, introtext, \`fulltext\`, state, catid, created, created_by, modified, publish_up, access, language, attribs, metadata, metakey, metadesc, images, urls, version)
-             VALUES ('$1', LOWER(REPLACE('$1', ' ', '-')), '$2', '', 1, 2, NOW(), (SELECT MIN(id) FROM $(t users)), NOW(), NOW(), 1, '*', '{}', '{}', '', '', '{}', '{}', 1)"
+             VALUES ('$1', LOWER(REPLACE('$1', ' ', '-')), '', '', 1, 2, NOW(), (SELECT MIN(id) FROM $(t users)), NOW(), NOW(), 1, '*', '{}', '{}', '', '', '{}', '{}', 1)"
         id="$(sql "SELECT id FROM $(t content) WHERE title = '$1' LIMIT 1")"
     fi
+    sql "UPDATE $(t content) SET introtext = '$first', \`fulltext\` = '$second' WHERE id = $id" # an article of an older run too
     echo "$id"
 }
 
@@ -94,6 +99,7 @@ check() { # <name> <url> <expected status> [patterns, !negated]... ; COOKIES=<fi
     if ((ok)); then pass=$((pass + 1)); echo "PASS $name"; else fail=$((fail + 1)); echo "FAIL $name (status $status, want $want; patterns: $*)"; fi
 }
 
+look_at_files always
 ./compose.sh cp "../../../dist/$zip" "$service:/var/www/html/tmp/mm.zip" 2>/dev/null
 ./compose.sh exec -T "$service" chown www-data:www-data tmp/mm.zip
 cli extension:install --path=tmp/mm.zip >/dev/null
@@ -138,6 +144,7 @@ check "article open" "/index.php?option=com_content&view=article&id=$other" 200 
 echo "== maintenance (Site Offline on)"
 offline on
 check "home: article, 503, Retry-After, noindex" /index.php 503 'MM-E2E builder article' 'retry-after: 1800' 'x-robots-tag: noindex'
+check "the builder drew the article: its headline is a line of the page, not a comment" /index.php 503 '^\s*MM-E2E builder article\s*$' '!"content":"MM-E2E builder article"'
 check "header, toolbar and footer hidden by default" /index.php 503 'MM-E2E builder article' '!tm-toolbar' '!tm-header' '!MM-E2E footer'
 check "other article: replaced" "/index.php?option=com_content&view=article&id=$other" 503 'MM-E2E builder article' '!MM-E2E other article'
 check "other article as JSON: replaced" "/index.php?option=com_content&view=article&id=$other&format=json" 503 'MM-E2E builder article' '!MM-E2E other article'

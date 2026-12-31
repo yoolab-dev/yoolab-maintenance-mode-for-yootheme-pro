@@ -5,7 +5,7 @@ Joomla, while people with permission keep seeing the real site. Open source (MIT
 
 **Website:** [yoolab.dev/plugins/maintenance-mode](https://yoolab.dev/plugins/maintenance-mode/) · **Guide:** [yoolab.dev/docs/maintenance-mode](https://yoolab.dev/docs/maintenance-mode/)
 
-**Status:** 0.2.0. Tested with YOOtheme Pro 5.0.60 on WordPress 7.2, Joomla 6.2.2 and Joomla 5.4.12.
+**Status:** 0.2.1. Tested with YOOtheme Pro 5.0.60 on WordPress 7.2, Joomla 6.2.2 and Joomla 5.4.12.
 
 YOOtheme and YOOtheme Pro are trademarks of YOOtheme GmbH. This project is not affiliated with them;
 it only uses YOOtheme Pro's public extension points and ships no YOOtheme code.
@@ -17,7 +17,7 @@ Changes: [`CHANGELOG.md`](CHANGELOG.md).
 | | Minimum |
 |---|---|
 | YOOtheme Pro | 5.0.60 (older 5.0.x have critical security flaws) |
-| WordPress | 6.7 |
+| WordPress | 7.2 |
 | Joomla | 5.4.12 or 6.2.2 |
 | PHP | 8.4 |
 
@@ -146,13 +146,47 @@ sees no notice.
 ## Development
 
 ```bash
-composer install
-composer check            # pint, PHPStan (PHP 8.4 floor), Pest unit tests
+composer install && npm ci  # npm: axe-core for the suite in the browser, nothing of it is shipped
+composer check            # pint, PHPStan (level 10, against WordPress's and Joomla's own code), Pest unit tests
+composer mutate           # do the unit tests notice when the core is wrong? (needs Docker, or PHP with pcov)
 bin/build.sh all 0.0.0-dev  # zips in dist/
+tests/e2e/run.sh          # every suite on the five sites of the local lab, see tests/e2e/README.md
 ```
 
 The core (`modules/maintenancemode`) holds the decision and has no WordPress, Joomla or YOOtheme calls;
 `modules/maintenancemode-wordpress` and `modules/maintenancemode-joomla` apply it.
+
+**Mutation testing.** `composer mutate` changes the core and the update notice one detail at a time (`>` becomes `>=`, a
+call is removed) and runs the unit tests against each of some 550 changes. The score is the share the tests noticed: 95 %
+today, and a run below the minimum in `tests/mutation/settings` fails. When it falls, a change came without a test that
+would notice it going wrong; the run names each change that got through. How to read it, and which ones are known to
+stay: [`tests/mutation/README.md`](tests/mutation/README.md). It runs before every push of plugin code, and CI runs it
+in its own job.
+
+**Unit tests.** A deprecation, a notice or a warning fails them, on every PHP. CI runs them on PHP 8.4 and, in the job
+`newest-php`, on the newest PHP.
+
+**The lab** ([`tests/e2e/`](tests/e2e/README.md), local only: YOOtheme Pro is commercial). `wordpress`, `joomla` (6.2) and
+`joomla54` (5.4) run PHP 8.4, the plugin's minimum; `wordpress-php86` and `joomla-php85` run the newest PHP that each CMS
+has an image for, set to report everything. The suites fail when PHP logs anything that names the plugin: on the last two
+that includes deprecations and notices. The test with eight real page-cache plugins runs on the first WordPress only, the
+upgrade test on the first three sites.
+
+**Keyboard and screen reader.** What a visitor meets is the closed site: the page you chose, drawn by the theme.
+`tests/e2e/a11y.sh` opens it in Chrome, Firefox and WebKit, on a desktop and on a phone, in both modes: the language,
+title, headings and main landmark are those of the page at its own address, Tab reaches the page's own elements and
+nothing of the hidden site, the focus shows wherever it shows there, and axe-core finds nothing that it does not find on the page at its own
+address (what it finds there is the theme's or the content's, and is printed as a note). It also looks at the short answer
+a visitor gets when the plugin itself fails, and at the settings panel in YOOtheme's customizer: names, states, Tab
+order. It does not judge YOOtheme's customizer around the panel, nor its colours (the plugin sets none). No screen reader
+and no person took part: axe-core finds only what a program can find.
+
+**A void run.** Chrome gives up the requests that still wait for a connection when a network address appears or
+disappears on the machine. A run in the browser that lost a request to the lab this way proves nothing: `run.sh` shows its
+lines marked `void|` and runs it again, three times at most. No other failure is repeated.
+
+**Three browsers.** `BROWSER=firefox` and `BROWSER=webkit` need `PLAYWRIGHT_CLI` set to a program that drives that
+browser with playwright-cli's commands.
 
 ## Licence
 

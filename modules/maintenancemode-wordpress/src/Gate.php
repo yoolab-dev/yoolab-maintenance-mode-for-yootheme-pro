@@ -223,7 +223,7 @@ final class Gate
     /**
      * A usable value: core drops anything that is not scalar from the query, so a list never counts.
      *
-     * @param array<string, mixed> $vars
+     * @param array<mixed> $vars
      */
     private static function given(array $vars, string $name): bool
     {

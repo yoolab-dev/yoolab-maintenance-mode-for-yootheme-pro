@@ -9,7 +9,7 @@
  * License: MIT
  * License URI: https://opensource.org/license/mit
  * Text Domain: yoolab-maintenance-mode-for-yootheme-pro
- * Requires at least: 6.7
+ * Requires at least: 7.2
  * Requires PHP: 8.4
  * Update URI: https://github.com/yoolab-dev/yoolab-maintenance-mode-for-yootheme-pro
  */
@@ -78,7 +78,7 @@ add_action('after_setup_theme', function () {
         $settings = is_array($config) ? $config['yoolab_maintenance'] ?? null : null;
         $id = is_array($settings) && filter_var($settings['enabled'] ?? false, FILTER_VALIDATE_BOOL) ? $settings['page'] ?? 0 : 0;
         $page = is_numeric($id) && $id > 0 ? get_post((int) $id) : null;
-        if ($page === null || $page->post_type !== 'page' || !in_array($page->post_status, ['publish', 'private'], true)) {
+        if (!$page instanceof \WP_Post || $page->post_type !== 'page' || !in_array($page->post_status, ['publish', 'private'], true)) {
             return;
         }
         defined('DONOTCACHEPAGE') || define('DONOTCACHEPAGE', true);

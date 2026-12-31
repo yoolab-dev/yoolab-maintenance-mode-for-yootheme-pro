@@ -11,7 +11,36 @@ namespace Joomla\Database {
         public const INTEGER = 'int';
     }
 
+    interface QueryInterface {}
+
     interface DatabaseInterface {}
+
+    /** Joomla's own drivers extend this. On Joomla 5.4 only they have createQuery(), the interface has not. */
+    abstract class DatabaseDriver implements DatabaseInterface
+    {
+        abstract public function createQuery(): QueryInterface;
+    }
+}
+
+namespace Joomla\CMS {
+    /** Hands out, as Joomla's container does, whatever a test put there: `$GLOBALS['joomla_test']['database']`. */
+    final class Factory
+    {
+        public static function getApplication(): mixed
+        {
+            return $GLOBALS['joomla_test']['application'] ?? null;
+        }
+
+        public static function getContainer(): object
+        {
+            return new class {
+                public function get(string $id): mixed
+                {
+                    return $GLOBALS['joomla_test']['database'] ?? null;
+                }
+            };
+        }
+    }
 }
 
 namespace Joomla\Event {
@@ -82,6 +111,14 @@ namespace Joomla\CMS\Access {
 }
 
 namespace Joomla\CMS\Language {
+    class Language
+    {
+        public function getTag(): string
+        {
+            return 'en-GB';
+        }
+    }
+
     final class Multilanguage
     {
         public static bool $enabled = false;
@@ -94,45 +131,82 @@ namespace Joomla\CMS\Language {
 }
 
 namespace Joomla\CMS\Application {
-    class CMSApplication {}
+    interface CMSApplicationInterface {}
+
+    class CMSApplication implements CMSApplicationInterface {}
 
     class SiteApplication extends CMSApplication
     {
         /** @var array<string, string> */
         public array $headers = [];
 
-        public function __construct(private object $input, private ?object $menu = null) {}
+        /** @var array<string, mixed> Joomla's configuration: an offline site */
+        public array $config = ['offline' => true];
+
+        /** @var array<string, mixed> what the plugin changed in that configuration, for this request */
+        public array $changed = [];
+
+        /** Who asks: nobody is signed in. */
+        public ?object $identity = null;
+
+        /** Whether the request was ended. */
+        public bool $closed = false;
+
+        /** Null = an application that has not started yet: Joomla's own code declares "a language, or none". */
+        public ?\Joomla\CMS\Language\Language $language;
+
+        private object $menu;
+
+        public function __construct(private object $input, ?object $menu = null)
+        {
+            $this->language = new \Joomla\CMS\Language\Language();
+            // A site always has a menu; this one has no item for the address and no home item.
+            $this->menu = $menu ?? new class {
+                public function getActive(): null
+                {
+                    return null;
+                }
+
+                public function getDefault(string $language = '*'): null
+                {
+                    return null;
+                }
+            };
+        }
 
         public function getInput(): object
         {
             return $this->input;
         }
 
-        public function get(string $key): mixed
+        public function get(string $key, mixed $default = null): mixed
         {
-            return $key === 'offline' ? true : null;
+            return $this->config[$key] ?? $default;
         }
 
-        public function set(string $key, mixed $value): void {}
-
-        public function getIdentity(): null
+        public function set(string $key, mixed $value): void
         {
-            return null;
+            $this->changed[$key] = $value;
         }
 
-        public function getMenu(): ?object
+        public function getIdentity(): ?object
+        {
+            return $this->identity;
+        }
+
+        public function isClient(string $name): bool
+        {
+            return $name === 'site';
+        }
+
+        public function getMenu(): object
         {
             return $this->menu;
         }
 
-        public function getLanguage(): object
+        public function getLanguage(): ?\Joomla\CMS\Language\Language
         {
-            return new class {
-                public function getTag(): string
-                {
-                    return 'en-GB';
-                }
-            };
+            return $this->language;
         }
 
         public function allowCache(bool $allow): void {}
@@ -144,7 +218,10 @@ namespace Joomla\CMS\Application {
 
         public function sendHeaders(): void {}
 
-        public function close(): void {}
+        public function close(): void
+        {
+            $this->closed = true;
+        }
     }
 }
 
@@ -158,6 +235,16 @@ namespace MaintenanceMode\Tests {
         public function getCmd(string $name, mixed $default = null): mixed
         {
             return isset($this->data[$name]) ? self::clean($this->data[$name], static fn(string $v): string => ltrim((string) preg_replace('/[^A-Z0-9_\.-]/i', '', $v), '.')) : $default;
+        }
+
+        /** Joomla's getCmd() is this call with the filter "cmd". */
+        public function get(string $name, mixed $default = null, string $filter = 'cmd'): mixed
+        {
+            return match (strtolower($filter)) {
+                'cmd' => $this->getCmd($name, $default),
+                'string' => $this->getString($name, $default),
+                default => $this->getRaw($name, $default),
+            };
         }
 
         public function getString(string $name, mixed $default = null): mixed
@@ -214,33 +301,62 @@ namespace MaintenanceMode\Tests {
         }
     }
 
-    final class FakeDatabase implements \Joomla\Database\DatabaseInterface
+    /** A query that takes every call and remembers nothing but who made it. */
+    final class FakeQuery implements \Joomla\Database\QueryInterface
     {
+        public function __construct(public string $madeBy = '') {}
+
+        /** @param list<mixed> $arguments */
+        public function __call(string $name, array $arguments): static
+        {
+            return $this;
+        }
+
+        public function bind(string $key, mixed &$value, string $type = 'string'): static
+        {
+            return $this;
+        }
+    }
+
+    /** A database that is no driver of Joomla's: all that Joomla 5.4's interface promises for a new query is getQuery(true). */
+    final class BareDatabase implements \Joomla\Database\DatabaseInterface
+    {
+        public function getQuery(bool $new = false): FakeQuery
+        {
+            return new FakeQuery('getQuery(' . var_export($new, true) . ')');
+        }
+
+        /** @param string|list<string> $name */
+        public function quoteName(string|array $name, ?string $as = null): mixed
+        {
+            return ['`' . (is_string($name) ? $name : '') . '`', $as];
+        }
+    }
+
+    final class FakeDatabase extends \Joomla\Database\DatabaseDriver
+    {
+        /** What loadAssocList() answers: Joomla declares "mixed". */
+        public mixed $rows = [];
+
         /**
          * @param array<string, mixed> $settings
          * @param array<string, mixed>|null $article what differs from an article everyone may read; null = no such article
          */
         public function __construct(private array $settings = [], private ?array $article = []) {}
 
-        public function createQuery(): object
+        public function createQuery(): FakeQuery
         {
-            return new class {
-                /** @param list<mixed> $arguments */
-                public function __call(string $name, array $arguments): static
-                {
-                    return $this;
-                }
-
-                public function bind(string $key, mixed &$value, string $type = 'string'): static
-                {
-                    return $this;
-                }
-            };
+            return new FakeQuery('createQuery');
         }
 
         public function quoteName(string|array $name, string|array|null $as = null): string|array
         {
-            return $name;
+            return is_string($name) && is_string($as) ? "{$name} AS {$as}" : $name;
+        }
+
+        public function loadAssocList(): mixed
+        {
+            return $this->rows;
         }
 
         public function setQuery(object $query, int $offset = 0, int $limit = 0): static

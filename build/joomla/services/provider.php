@@ -28,7 +28,9 @@ return new class () implements ServiceProviderInterface {
             $closed = self::closed(...);
             try {
                 $plugin = new MaintenanceMode($config, $closed);
-                $plugin->setDatabase($container->get(DatabaseInterface::class));
+                // Joomla's container promises nothing about what it returns.
+                $db = $container->get(DatabaseInterface::class);
+                $plugin->setDatabase($db instanceof DatabaseInterface ? $db : throw new \UnexpectedValueException('Joomla has no database'));
             } catch (\Throwable $e) { // its file is missing or cut short
                 error_log('maintenancemode ' . json_encode(['event' => 'failed', 'level' => 'error', 'where' => 'boot', 'error' => $e::class, 'message' => $e->getMessage(), 'at' => basename($e->getFile()) . ':' . $e->getLine()], JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
                 $plugin = self::damaged($config, $closed);
@@ -73,6 +75,7 @@ return new class () implements ServiceProviderInterface {
         $plugin = new class ($config) extends CMSPlugin implements SubscriberInterface {
             public ?\Closure $closed = null;
 
+            /** @return array<string, array{string, int}> */
             public static function getSubscribedEvents(): array
             {
                 return ['onAfterRoute' => ['onAfterRoute', Priority::HIGH]];
@@ -80,7 +83,10 @@ return new class () implements ServiceProviderInterface {
 
             public function onAfterRoute(): void
             {
-                $this->closed === null || ($this->closed)($this->getApplication());
+                // The base class promises any application, or none; this event comes from a web request.
+                $app = $this->getApplication();
+                $app instanceof CMSApplication || throw new \UnexpectedValueException('Joomla has no web application');
+                $this->closed === null || ($this->closed)($app);
             }
         };
         $plugin->closed = $closed;

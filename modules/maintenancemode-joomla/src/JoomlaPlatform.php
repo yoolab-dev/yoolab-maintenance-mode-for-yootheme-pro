@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace MaintenanceMode\Joomla;
 
-use Joomla\CMS\Factory;
 use Joomla\CMS\Uri\Uri;
 use Joomla\Database\DatabaseInterface;
 use MaintenanceMode\Platform;
@@ -23,14 +22,16 @@ final class JoomlaPlatform implements Platform
     {
         $db = self::db();
         $state = 1;
-        $query = $db->createQuery()
+        $query = Db::query($db)
             ->select($db->quoteName(['id', 'title']))
-            ->from($db->quoteName('#__content'))
-            ->where($db->quoteName('state') . ' = :state')
+            ->from(Db::name($db, '#__content'))
+            ->where(Db::name($db, 'state') . ' = :state')
             ->bind(':state', $state, \Joomla\Database\ParameterType::INTEGER)
-            ->order($db->quoteName('title'));
+            ->order(Db::name($db, 'title'));
         $pages = [];
-        foreach ($db->setQuery($query, 0, $limit)->loadAssocList() as $row) {
+        // loadAssocList() declares "mixed".
+        foreach (Typed::map($db->setQuery($query, 0, $limit)->loadAssocList()) as $row) {
+            $row = Typed::map($row);
             $pages[Typed::int($row['id'] ?? null)] = Typed::string($row['title'] ?? null);
         }
 
@@ -55,6 +56,6 @@ final class JoomlaPlatform implements Platform
 
     private static function db(): DatabaseInterface
     {
-        return Factory::getContainer()->get(DatabaseInterface::class);
+        return Db::fromContainer();
     }
 }
