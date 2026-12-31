@@ -1,6 +1,6 @@
 # Maintenance Mode's own e2e lab: WordPress, Joomla 6 and Joomla 5.4, each with YOOtheme Pro. Local only;
 # every credential here is a throwaway. Start and install with ./setup.sh, remove with
-# `./compose.sh --profile litespeed down -v`. Separate from page-builder/sandbox, so other sessions are not disturbed.
+# `./compose.sh --profile litespeed down -v`. It has its own project name, volumes and ports, so it disturbs no other stack.
 #   WordPress http://localhost:8860 · Joomla 6 http://localhost:8861 · Joomla 5.4 http://localhost:8862
 #   (admin / yootheme-local-123)
 #   http://localhost:8865 is the same WordPress behind OpenLiteSpeed; tests/e2e/caches.sh starts it when needed.
