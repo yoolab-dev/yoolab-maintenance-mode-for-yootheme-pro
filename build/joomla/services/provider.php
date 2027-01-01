@@ -8,6 +8,7 @@ use Joomla\CMS\Application\CMSApplication;
 use Joomla\CMS\Application\SiteApplication;
 use Joomla\CMS\Extension\PluginInterface;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\CMSPlugin;
 use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\Database\DatabaseInterface;
@@ -60,8 +61,22 @@ return new class () implements ServiceProviderInterface {
             $app->setHeader($name, $value, true);
         }
         $app->sendHeaders();
-        echo '{"code":"yoolab_maintenance","message":"The site is closed for now."}';
+        echo json_encode(['code' => 'yoolab_maintenance', 'message' => self::message($app)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $app->close();
+    }
+
+    /** In the page's language, from the plugin's language file, which Joomla reads. Without it, English. */
+    private static function message(SiteApplication $app): string
+    {
+        $english = 'The site is closed for now.';
+        try {
+            $language = $app->getLanguage();
+            $language?->load('plg_system_maintenancemode', dirname(__DIR__));
+
+            return $language?->hasKey('PLG_SYSTEM_MAINTENANCEMODE_CLOSED') ? Text::_('PLG_SYSTEM_MAINTENANCEMODE_CLOSED') : $english;
+        } catch (\Throwable) { // the site must stay closed, whatever the words
+            return $english;
+        }
     }
 
     /**

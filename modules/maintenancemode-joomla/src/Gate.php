@@ -23,6 +23,7 @@ use MaintenanceMode\Outcome;
 use MaintenanceMode\Policy;
 use MaintenanceMode\Request;
 use MaintenanceMode\Settings;
+use MaintenanceMode\Texts;
 use MaintenanceMode\Typed;
 use YOOtheme\Application;
 use YOOtheme\Config;
@@ -175,7 +176,8 @@ final class Gate
         $this->app->setHeader('Content-Type', 'application/json; charset=utf-8', true);
         $this->headers($decision);
         $this->app->sendHeaders();
-        echo '{"code":"yoolab_maintenance","message":"The site is closed for now."}';
+        $message = (new Texts($this->app->getLanguage()?->getTag() ?? ''))->get('The site is closed for now.');
+        echo json_encode(['code' => 'yoolab_maintenance', 'message' => $message], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $this->app->close();
     }
 
@@ -240,10 +242,11 @@ final class Gate
         // User 0 = someone who is not signed in.
         $article = self::article($db, $page, Access::getAuthorisedViewLevels(0));
         $language = Typed::string($article['language'] ?? null);
+        $texts = new Texts($app->getLanguage()?->getTag() ?? '');
 
         return match (true) {
-            $article === null => 'Yoolab Maintenance Mode: visitors cannot open the chosen article, so they get Joomla\'s plain offline screen. It is missing, unpublished, outside its publishing dates or not public, or its category is. Choose another article in the YOOtheme customizer, Settings → Maintenance Mode, or change this one.',
-            $language !== '*' && Multilanguage::isEnabled($app, $db) => 'Yoolab Maintenance Mode: the chosen article is in one language (' . $language . '), so visitors of the other languages get Joomla\'s plain offline screen. Set the article\'s language to "All" to show it to everyone.',
+            $article === null => $texts->get('Yoolab Maintenance Mode: visitors cannot open the chosen article, so they get Joomla\'s plain offline screen. It is missing, unpublished, outside its publishing dates or not public, or its category is. Choose another article in the YOOtheme customizer, Settings → Maintenance Mode, or change this one.'),
+            $language !== '*' && Multilanguage::isEnabled($app, $db) => $texts->get('Yoolab Maintenance Mode: the chosen article is in one language (%s), so visitors of the other languages get Joomla\'s plain offline screen. Set the article\'s language to "All" to show it to everyone.', $language),
             default => null,
         };
     }
