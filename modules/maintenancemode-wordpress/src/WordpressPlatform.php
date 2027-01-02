@@ -19,7 +19,8 @@ final class WordpressPlatform implements Platform
     {
         $pages = [];
         foreach (get_posts(['post_type' => 'page', 'post_status' => ['publish', 'private'], 'numberposts' => $limit, 'orderby' => 'title', 'order' => 'ASC', 'suppress_filters' => true]) as $post) {
-            $pages[$post->ID] = $post->post_title . ($post->post_status === 'private' ? ' (private)' : '');
+            /* translators: %s: title of a page */
+            $pages[$post->ID] = $post->post_status === 'private' ? sprintf(__('%s (private)', 'yoolab-maintenance-mode-for-yootheme-pro'), $post->post_title) : $post->post_title;
         }
 
         return $pages;

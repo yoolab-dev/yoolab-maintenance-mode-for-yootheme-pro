@@ -7,6 +7,7 @@ use MaintenanceMode\Listener\SaveListener;
 use MaintenanceMode\Listener\ThemeDefaults;
 use MaintenanceMode\Platform;
 use MaintenanceMode\Settings;
+use MaintenanceMode\Tests\FakeTranslator;
 use YOOtheme\Config;
 
 require_once __DIR__ . '/../doubles/wordpress.php'; // YOOtheme's config, as far as the listeners use it
@@ -113,7 +114,7 @@ it('fills in the defaults under its own key, and keeps what the owner stored', f
 it('lists the panel under Settings and hands it the fields of this site', function () {
     $config = new Config();
     $platform = listenerPlatform();
-    (new CustomizerPanel($config, $platform))->handle();
+    (new CustomizerPanel($config, $platform, new FakeTranslator()))->handle();
 
     expect($config->get('customizer.sections.settings.fields.settings.items.yoolab-maintenance'))->toBe('Maintenance Mode')
         ->and($config->get('customizer.panels.yoolab-maintenance'))->toBe([

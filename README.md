@@ -27,6 +27,8 @@ Without YOOtheme Pro active, the plugin does nothing and the site stays open.
 
 Everything is set in the YOOtheme customizer: **Settings → Maintenance Mode**.
 
+**Languages:** English, Brazilian Portuguese, Spanish and German, in the language of the signed-in user.
+
 | Setting | What it does |
 |---|---|
 | Close the site to visitors | WordPress only. On Joomla, use Joomla's own "Site Offline" switch |

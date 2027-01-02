@@ -1,0 +1,47 @@
+# Yoolab Maintenance Mode for YOOtheme Pro: texts of the WordPress administration.
+msgid ""
+msgstr ""
+"Project-Id-Version: Yoolab Maintenance Mode for YOOtheme Pro\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: pt_BR\n"
+"Plural-Forms: nplurals=2; plural=n > 1;\n"
+"X-Domain: yoolab-maintenance-mode-for-yootheme-pro\n"
+
+#: yoolab-maintenance-mode-for-yootheme-pro.php
+msgid "Shows visitors a maintenance or coming-soon page designed in the YOOtheme builder, while people with permission see the real site. Not affiliated with YOOtheme GmbH."
+msgstr "Mostra aos visitantes uma página de manutenção ou de “em breve” criada no construtor do YOOtheme, enquanto quem tem permissão vê o site real. Sem vínculo com a YOOtheme GmbH."
+
+#: yoolab-maintenance-mode-for-yootheme-pro.php
+msgid "Yoolab Maintenance Mode for YOOtheme Pro does nothing: YOOtheme Pro is not the active theme."
+msgstr "O Yoolab Maintenance Mode for YOOtheme Pro está sem efeito: o YOOtheme Pro não é o tema ativo."
+
+#: yoolab-maintenance-mode-for-yootheme-pro.php
+msgid "Yoolab Maintenance Mode could not start. If the mode is on, visitors get a plain \"closed\" message instead of your page until it works again. The PHP error log has the reason; installing the plugin again usually repairs it."
+msgstr "Não foi possível iniciar o Yoolab Maintenance Mode. Se o modo estiver ativado, os visitantes recebem uma mensagem simples de “site fechado” no lugar da sua página até que o plugin volte a funcionar. O motivo está no log de erros do PHP; instalar o plugin novamente costuma resolver."
+
+#: yoolab-maintenance-mode-for-yootheme-pro.php modules/maintenancemode-wordpress/src/Gate.php
+msgid "The site is closed for now."
+msgstr "O site está fechado no momento."
+
+#: modules/maintenancemode-wordpress/src/Gate.php
+msgid "Maintenance Mode is on, but the chosen page is missing, unpublished or not a page: the site stays open. Choose a page in the YOOtheme customizer, Settings → Maintenance Mode."
+msgstr "O modo de manutenção está ativado, mas a página escolhida não existe, não está publicada ou não é uma página: o site continua aberto. Escolha uma página no personalizador do YOOtheme, em Configurações → Modo de manutenção."
+
+#: modules/maintenancemode-wordpress/src/Gate.php
+msgid "Coming soon mode on"
+msgstr "Modo “em breve” ativado"
+
+#: modules/maintenancemode-wordpress/src/Gate.php
+msgid "Maintenance mode on"
+msgstr "Modo de manutenção ativado"
+
+#: modules/maintenancemode-wordpress/src/Gate.php
+msgid "Visitors see the maintenance page. Click to preview it."
+msgstr "Os visitantes veem a página de manutenção. Clique para visualizá-la."
+
+#: modules/maintenancemode-wordpress/src/WordpressPlatform.php
+#, php-format
+msgid "%s (private)"
+msgstr "%s (privada)"

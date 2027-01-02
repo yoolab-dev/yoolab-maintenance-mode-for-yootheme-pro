@@ -21,8 +21,8 @@ spl_autoload_register(static function (string $class): void {
 (static function (): void {
     $joomla = defined('_JEXEC');
     $classes = [
-        'MaintenanceMode\\' => ['AllowList', 'Channel', 'Decision', 'Guard', 'Listener\\CustomizerPanel', 'Listener\\SaveListener', 'Listener\\ThemeDefaults',
-            'Log', 'Mode', 'Outcome', 'Platform', 'Policy', 'Request', 'Rule', 'Settings', 'Typed'],
+        'MaintenanceMode\\' => ['AllowList', 'Channel', 'Decision', 'Guard', 'Listener\\CustomizerPanel', 'Listener\\SaveListener', 'Listener\\ThemeDefaults', 'Listener\\Translations',
+            'Log', 'Mode', 'Outcome', 'Platform', 'Policy', 'Request', 'Rule', 'Settings', 'Texts', 'Typed'],
         ...($joomla
             ? ['MaintenanceMode\\Joomla\\' => ['Db', 'Gate', 'JoomlaPlatform']]
             : ['MaintenanceMode\\Wordpress\\' => ['Capability', 'Gate', 'PageCaches', 'WordpressPlatform']]),

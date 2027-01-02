@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Brazilian Portuguese, Spanish and German.** On a site whose administrator uses one of them, *Settings → Maintenance
+  Mode* in the customizer, the admin bar and the notices (WordPress), and the warnings and the installer's messages
+  (Joomla) are now in that language. Other regions, such as European Portuguese, Mexican Spanish, Austrian or formal
+  German, get the same texts; only Joomla's own list of plugins and its installer need the exact language. Other
+  languages stay in English, and so does the log.
+- **The short message "The site is closed for now."**, which programs and visitors get where your page cannot be shown, is in
+  the language of the site for the same three languages. Your own page is never translated.
+
 ## [0.2.1] - 2026-12-31
 
 ### Changed

@@ -123,6 +123,22 @@ describe('the plugin Joomla loads', function () {
 });
 
 describe('a damaged installation', function () {
+    it('says so in the language of the page', function (string $tag, string $message) {
+        $app = offlineRequest(['option' => 'com_ajax', 'plugin' => 'x', 'format' => 'json']);
+        $app->language = new Joomla\CMS\Language\Language($tag);
+        $plugin = joomlaPlugin(new FakeDatabase(), $app);
+        $GLOBALS['joomla_test']['application'] = $app;
+        ob_start();
+        $plugin->onAfterRoute();
+
+        expect((string) ob_get_clean())->toBe('{"code":"yoolab_maintenance","message":"' . $message . '"}');
+    })->with([
+        ['pt-BR', 'O site está fechado no momento.'],
+        ['es-ES', 'El sitio está cerrado por ahora.'],
+        ['de-DE', 'Die Website ist zurzeit geschlossen.'],
+        ['fr-FR', 'The site is closed for now.'],
+    ]);
+
     // In the repository the plugin class has no modules folder beside it, as after an update that stopped halfway.
     it('answers a request that is no page with "closed", and leaves a page to Joomla\'s own offline screen', function (array $query, bool $refused) {
         $app = offlineRequest($query);
